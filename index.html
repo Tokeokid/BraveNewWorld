@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Brave New World — Open World Explorer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1a2b'/%3E%3Ccircle cx='16' cy='13' r='7' fill='%23ffd479'/%3E%3Cpath d='M2 24h28v5H2z' fill='%232f7f8c'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#eef3f8;
+    --dim:#9fb0c3;
+    --accent:#ffd479;
+    --glass:rgba(10,16,26,.55);
+    --line:rgba(255,255,255,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05080e;color:var(--ink);
+    font-family:ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  canvas{display:block}
+  #app{position:fixed;inset:0}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+  .panel{
+    background:var(--glass);border:1px solid var(--line);border-radius:12px;
+    backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+    box-shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  #crosshair{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;opacity:.75}
+  #crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 4px #000}
+  #crosshair:before{left:8px;top:2px;width:2px;height:14px}
+  #crosshair:after{left:2px;top:8px;width:14px;height:2px}
+
+  #region{position:absolute;left:18px;top:16px;padding:10px 14px;min-width:200px}
+  #region .r-name{font-size:17px;font-weight:650;letter-spacing:.2px}
+  #region .r-sub{font-size:11.5px;color:var(--dim);margin-top:3px;letter-spacing:.6px;text-transform:uppercase}
+  #region .r-coords{font-size:11px;color:var(--dim);margin-top:6px;font-variant-numeric:tabular-nums}
+
+  #compassWrap{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:420px;height:30px;
+    overflow:hidden;border-radius:8px;background:var(--glass);border:1px solid var(--line)}
+  #compass{position:absolute;top:0;left:0;height:30px;white-space:nowrap;font-size:11px;color:var(--dim);}
+  #compassWrap:after{content:"";position:absolute;left:50%;top:0;width:1px;height:30px;background:var(--accent);opacity:.9}
+  .ctick{display:inline-block;width:40px;text-align:center;line-height:30px}
+  .ctick.card{color:#fff;font-weight:700}
+
+  #minimapWrap{position:absolute;right:16px;top:16px;width:210px;padding:8px}
+  #minimap{width:194px;height:194px;border-radius:8px;display:block;background:#0b1220}
+  #mmLabel{font-size:10.5px;color:var(--dim);margin-top:6px;display:flex;justify-content:space-between}
+
+  #instruments{position:absolute;right:16px;bottom:16px;padding:12px 14px;min-width:230px;display:none}
+  #instruments .i-title{font-size:13px;font-weight:650;color:var(--accent);letter-spacing:.4px}
+  #instruments .i-row{display:flex;justify-content:space-between;font-size:12px;margin-top:5px;color:var(--dim);
+    font-variant-numeric:tabular-nums}
+  #instruments .i-row b{color:var(--ink);font-weight:600}
+  .bar{height:5px;border-radius:3px;background:rgba(255,255,255,.13);margin-top:4px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#6fd3ff,#ffd479);width:0%}
+
+  #prompt{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);
+    padding:9px 16px;font-size:13.5px;display:none;text-align:center;max-width:min(560px,80vw)}
+  #prompt kbd{background:#fff;color:#0b111c;border-radius:5px;padding:1px 7px;font-weight:800;
+    font-family:inherit;font-size:12px;margin:0 2px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+
+  #toast{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);
+    padding:9px 16px;font-size:13px;display:none;text-align:center;color:var(--accent)}
+
+  #help{position:absolute;left:18px;bottom:16px;padding:12px 14px;font-size:11.5px;color:var(--dim);
+    line-height:1.65;max-width:320px}
+  #help h4{margin:0 0 6px;font-size:12px;color:var(--ink);letter-spacing:.5px;text-transform:uppercase}
+  #help b{color:var(--ink)}
+  #help .sec{margin-top:8px}
+
+  #vitals{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:10px}
+  .vpill{padding:6px 12px;font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .vpill b{color:var(--ink)}
+
+  #flash{position:absolute;inset:0;background:#dbe9ff;opacity:0;transition:opacity .35s ease}
+
+  /* ---------- Overlays ---------- */
+  .overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(120% 120% at 50% 20%,#12203a 0%,#05080e 70%);}
+  .card{max-width:720px;width:min(92vw,720px);padding:32px 34px;border-radius:18px;
+    background:rgba(9,14,24,.82);border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .card h1{margin:0 0 6px;font-size:31px;letter-spacing:-.4px}
+  .card h1 span{color:var(--accent)}
+  .card p.lede{margin:0 0 18px;color:var(--dim);font-size:13.5px;line-height:1.6}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;font-size:12.5px;color:var(--dim);line-height:1.75}
+  .grid b{color:var(--ink)}
+  .k{display:inline-block;background:#fff;color:#0b111c;border-radius:5px;padding:0 6px;font-weight:800;font-size:11px;
+     margin-right:4px;min-width:18px;text-align:center}
+  #startBtn{margin-top:22px;pointer-events:auto;cursor:pointer;border:0;border-radius:10px;padding:13px 26px;
+    font-size:15px;font-weight:700;color:#0b111c;background:linear-gradient(180deg,#ffe6a8,#ffcf6a);
+    box-shadow:0 8px 22px rgba(255,205,110,.25)}
+  #startBtn:hover{filter:brightness(1.06)}
+  #loadBar{height:6px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden;margin-top:18px}
+  #loadBar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#6fd3ff,#ffd479);transition:width .2s}
+  #loadTxt{font-size:12px;color:var(--dim);margin-top:8px}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div id="crosshair"></div>
+
+  <div id="region" class="panel">
+    <div class="r-name" id="regionName">Locating…</div>
+    <div class="r-sub" id="regionSub">Brave New World</div>
+    <div class="r-coords" id="regionCoords">—</div>
+  </div>
+
+  <div id="compassWrap"><div id="compass"></div></div>
+
+  <div id="minimapWrap" class="panel">
+    <canvas id="minimap" width="194" height="194"></canvas>
+    <div id="mmLabel"><span>WORLD MAP</span><span id="mmScale">6 km</span></div>
+  </div>
+
+  <div id="instruments" class="panel">
+    <div class="i-title" id="insTitle">VEHICLE</div>
+    <div id="insRows"></div>
+  </div>
+
+  <div id="prompt" class="panel"></div>
+  <div id="toast" class="panel"></div>
+
+  <div id="help" class="panel">
+    <h4>Controls <span style="color:var(--dim);font-weight:400;text-transform:none">— <b>H</b> to hide</span></h4>
+    <div id="helpBody"></div>
+  </div>
+
+  <div id="vitals">
+    <div class="vpill panel">SPD <b id="vSpeed">0</b> km/h</div>
+    <div class="vpill panel">ALT <b id="vAlt">0</b> m</div>
+    <div class="vpill panel" id="vTimePill">TIME <b id="vTime">12:00</b></div>
+  </div>
+
+  <div id="flash"></div>
+</div>
+
+<div id="loading" class="overlay">
+  <div class="card">
+    <h1>Brave <span>New</span> World</h1>
+    <p class="lede">Building a 6 × 6 km continent — plains, dunes, alpine ranges, forest, coastline and open ocean…</p>
+    <div id="loadBar"><i></i></div>
+    <div id="loadTxt">Starting…</div>
+  </div>
+</div>
+
+<div id="menu" class="overlay hidden">
+  <div class="card">
+    <h1>Brave <span>New</span> World</h1>
+    <p class="lede">
+      An open world you can explore on foot, by supercar, helicopter, private jet and superyacht — with a
+      transcontinental luxury train that keeps running its circuit whether you're aboard or not.
+      Board the jet, switch on the autopilot, walk the cabin, then step out the door with a parachute.
+    </p>
+    <div class="grid">
+      <div>
+        <b>On foot</b><br>
+        <span class="k">W A S D</span> move &nbsp; <span class="k">⇧</span> sprint<br>
+        <span class="k">space</span> jump &nbsp; <span class="k">C</span> crouch<br>
+        <span class="k">E</span> interact / board &nbsp; <span class="k">F</span> take controls<br>
+        <span class="k">Q</span> leave vehicle &nbsp; <span class="k">V</span> camera
+      </div>
+      <div>
+        <b>Vehicles</b><br>
+        <span class="k">W</span><span class="k">S</span> throttle &nbsp; <span class="k">A</span><span class="k">D</span> rudder / steer<br>
+        mouse = pitch &amp; roll (aircraft)<br>
+        <span class="k">P</span> autopilot &nbsp; <span class="k">G</span> gear &nbsp; <span class="k">L</span> lights<br>
+        <span class="k">J</span> jump out &nbsp; <span class="k">space</span> open parachute
+      </div>
+      <div style="margin-top:6px">
+        <b>The train</b><br>
+        <span class="k">T</span> teleport aboard / back<br>
+        It runs its loop in real time, always.
+      </div>
+      <div style="margin-top:6px">
+        <b>World</b><br>
+        <span class="k">M</span> map zoom &nbsp; <span class="k">N</span> time of day<br>
+        <span class="k">H</span> hide help &nbsp; <span class="k">esc</span> release mouse
+      </div>
+    </div>
+    <button id="startBtn">Enter the world</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/noise.js"></script>
+<script src="js/world.js"></script>
+<script src="js/props.js"></script>
+<script src="js/railway.js"></script>
+<script src="js/interior.js"></script>
+<script src="js/vehicles/jet.js"></script>
+<script src="js/vehicles/helicopter.js"></script>
+<script src="js/vehicles/yacht.js"></script>
+<script src="js/vehicles/car.js"></script>
+<script src="js/vehicles/train.js"></script>
+<script src="js/player.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
