@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Vehicle } from './Vehicle.js';
 import { clamp, damp } from '../core/MathUtils.js';
@@ -225,6 +225,15 @@ export class Yacht extends Vehicle {
     }
 
     c.addBounds({ x: 0, y: DECK_Y + 2.2, z: 0, sx: SPEC.beam + 1.0, sy: 8.0, sz: SPEC.length + 4.0 });
+
+    // Saloon and cockpit lighting, so below decks is not a black box.
+    this.interiorLights = new Group();
+    this.root.add(this.interiorLights);
+    for (const z of [-5.0, 0.0, 8.5]) {
+      const light = new PointLight(0xffe8c8, 22, 12, 1.5);
+      light.position.set(0, DECK_Y + 2.1, z);
+      this.interiorLights.add(light);
+    }
   }
 
   _defineSeats() {

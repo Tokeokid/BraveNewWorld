@@ -245,7 +245,7 @@ export class Train {
     const viewer = game.engine.camera.position;
     const aboard = this.carContaining(game.player);
     for (const car of this.cars) {
-      const near = car.root.position.distanceToSquared(viewer) < 90 * 90;
+      const near = car.root.position.distanceToSquared(viewer) < 55 * 55;
       car.setInteriorVisible(near || car === aboard);
     }
   }

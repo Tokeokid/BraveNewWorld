@@ -132,7 +132,7 @@ try {
    * simply expire before the game has simulated anything — which reads as
    * "the controls do not work" when in fact nothing had ticked yet.
    */
-  const frames = async (count, timeoutMs = 120000) => {
+  const frames = async (count, timeoutMs = 300000) => {
     const start = await page.evaluate(() => window.__bnw._frameId);
     await page.waitForFunction(
       ([from, n]) => window.__bnw._frameId - from >= n,

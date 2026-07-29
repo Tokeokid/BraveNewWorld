@@ -3,3 +3,6 @@ dist/
 .DS_Store
 *.local
 .vite/
+
+# Development artefacts produced by scripts/shots.mjs and the smoke test.
+screenshots/

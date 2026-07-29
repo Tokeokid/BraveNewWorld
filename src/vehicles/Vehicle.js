@@ -342,9 +342,26 @@ export class Vehicle {
       this.reset();
     }
 
+    this._updateInteriorLights(game);
     this.root.updateMatrixWorld(true);
     this.frame.sync(dt);
     this.speed = this.velocity.length();
+  }
+
+  /**
+   * Shows interior lighting only when someone can actually see it.
+   *
+   * Three.js costs every visible light on every lit fragment, so a fleet whose
+   * cabins are permanently lit taxes the whole scene even when the player is
+   * kilometres away. Hiding the group removes the lights from the render
+   * entirely — an invisible object is skipped before its lights are gathered.
+   */
+  _updateInteriorLights(game) {
+    if (!this.interiorLights || !game) return;
+    const aboard = game.player && game.player.frame === this.frame;
+    const near = this.root.position.distanceToSquared(game.engine.camera.position) < 60 * 60;
+    const want = !!(aboard || near);
+    if (this.interiorLights.visible !== want) this.interiorLights.visible = want;
   }
 
   _poseIsFinite() {

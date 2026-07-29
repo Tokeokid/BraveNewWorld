@@ -29,7 +29,7 @@ import { STATIONS } from './Routes.js';
 
 const MATERIALS = {
   concrete: { color: 0xa9a49b, roughness: 0.92, metalness: 0.0 },
-  asphalt: { color: 0x2b2b2e, roughness: 0.95, metalness: 0.0 },
+  asphalt: { color: 0x4c4d52, roughness: 0.94, metalness: 0.0 },
   marking: { color: 0xe8e4d8, roughness: 0.7, metalness: 0.0 },
   glass: { color: 0x8fb8cf, roughness: 0.18, metalness: 0.55 },
   stone: { color: 0xcfc6b4, roughness: 0.88, metalness: 0.0 },

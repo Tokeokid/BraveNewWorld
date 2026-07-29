@@ -27,7 +27,7 @@ Legend: **Done** · **Partial** · **Not started**
 | World map | Done | Rendered from the baked atlas; live player, train and vehicle markers. |
 | Pause / settings | Done | Quality, FOV, volume, mute, sensitivity, invert-Y, reset world state. |
 | Performance display | Done | FPS, draw calls, triangles, chunk and object counts. |
-| Debug overlay | Done | Position, state, biome, slope, frame, altitude, colliders (`` ` ``). |
+| Debug overlay | Done | Position, state, biome, slope, frame, altitude, vehicle and train state, plus a wireframe of every collision volume (`` ` ``). |
 | Vegetation scatter | Done | Five instanced species, stateless hash placement, cached per cell. |
 | City, airfield, marina, landmarks | Done | Merged geometry with matching collision. |
 
@@ -54,7 +54,7 @@ Legend: **Done** · **Partial** · **Not started**
 | Teleport to train (`T`) | Done | Targets a searched standable point in a carriage's local space. |
 | Multiple walkable cars | Done | Locomotive, seating, dining, bar, sleeper, suite, observation. |
 | Stable movement between cars | Done | Frame handoff; verified walking 3 carriages at 97 km/h. |
-| Interior doors, windows, furniture, lighting | Done | Per-layout furnishing, glazing, ceiling lamps, gangway apertures. |
+| Interior doors, windows, furniture, lighting | Done | Real window openings in the bodyside showing the world go past; per-layout furnishing, ceiling lamps, gangway apertures. |
 | Exterior boarding point | Done | Side doors, available when the train is stopped or slow. |
 
 ## Milestone 4 — Ground Vehicle
@@ -106,7 +106,7 @@ Legend: **Done** · **Partial** · **Not started**
 | Parachute deployment | Done | `Q`; refused once landed, because the state no longer allows it. |
 | Parachute steering | Done | Forward drive under the player's heading, flare on `S`. |
 | Landing and recovery | Done | Returns to walking state on touchdown; safe reset available. |
-| Detailed canopy model | Partial | Mechanics complete; there is no visible canopy mesh above the player. |
+| Detailed canopy model | Done | Ram-air canopy with elliptical planform, drooped tips and rigging lines. |
 
 ## Milestone 8 — Polish
 
@@ -130,9 +130,6 @@ Legend: **Done** · **Partial** · **Not started**
   surfaces are averaged and settle about 6 m apart. A heightfield cannot express
   one route bridging over another. *Next step:* bridge geometry with a local
   terrain exclusion around the deck.
-- **No parachute canopy mesh.** The mechanics are complete and controllable, but
-  nothing is drawn above the player. *Next step:* a curved instanced canopy
-  parented to the player's frame with line geometry.
 - **No tree collision.** Vegetation is instanced with no colliders. *Next step:*
   register trunk boxes for the nearest scatter cells only, so the collider count
   stays bounded.
@@ -142,6 +139,9 @@ Legend: **Done** · **Partial** · **Not started**
   cycle; it is left at zero so the world sits in permanent mid-afternoon.
 - **Single save slot**, and vehicle positions are not persisted between sessions
   — only the player's position, settings and last vehicle.
+- **Lateral drift on curves.** Walking a carriage on a bend drifts you toward a
+  wall, because the frame handoff preserves world heading. Arguably correct, but
+  it means a long walk needs steering.
 
 ## Deliberate decisions
 

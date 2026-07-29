@@ -5,6 +5,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  PointLight,
   SphereGeometry,
   Vector3,
 } from 'three';
@@ -346,6 +347,19 @@ export class Jet extends Vehicle {
     this.root.add(this.doorMesh);
 
     c.addBounds({ x: 0, y: FLOOR_Y + 1.1, z: -1.5, sx: CABIN_HALF_W * 2 + 0.5, sy: 2.6, sz: 23.4 });
+
+    // Cabin lighting. A fuselage has no windows worth the name from the
+    // inside, so without its own lamps the cabin is unreadably dark — which
+    // rather defeats the point of being able to walk around in it.
+    this.interiorLights = new Group();
+    this.root.add(this.interiorLights);
+    for (const z of [-10.5, -5.5, 0.5, 6.0]) {
+      const light = new PointLight(0xffe6c0, 26, 10, 1.5);
+      light.position.set(0, FLOOR_Y + 1.85, z);
+      this.interiorLights.add(light);
+      // A matching emissive strip so the source is visible.
+      trim.push(this._box(0.5, 0.06, 0.5, 0, FLOOR_Y + 1.97, z));
+    }
 
     this._addMerged(cabin, this.materials.cabinMat, false);
     this._addMerged(leather, this.materials.leather, false);

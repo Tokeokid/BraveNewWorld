@@ -58,7 +58,7 @@ export function createTrainMaterials() {
       opacity: 0.34,
     }),
     bogie: new MeshStandardMaterial({ color: new Color(0x1a1d21), roughness: 0.85, metalness: 0.4 }),
-    carpet: new MeshStandardMaterial({ color: new Color(0x6d2f34), roughness: 0.95 }),
+    carpet: new MeshStandardMaterial({ color: new Color(0x5b262c), roughness: 0.95 }),
     panel: new MeshStandardMaterial({ color: new Color(0x5a4634), roughness: 0.68 }),
     upholstery: new MeshStandardMaterial({ color: new Color(0x2f4a53), roughness: 0.9 }),
     linen: new MeshStandardMaterial({ color: new Color(0xe8e2d4), roughness: 0.86 }),
@@ -111,8 +111,30 @@ export class TrainCar extends Vehicle {
     // Body sides, floor pan and ends. The ends stop short of the full width
     // so the gangway reads as an opening rather than a sealed bulkhead.
     shell.push(this._box(CAR_WIDTH, 0.34, CAR_LENGTH, 0, FLOOR_Y - 0.17, 0));
+
+    // Side walls are built as a waist band, a cantrail band and pillars
+    // between the window openings, rather than one solid slab.
+    //
+    // A continuous wall buries the glazing inside itself, so from a seat the
+    // carriage has no windows at all — which rather undermines a train whose
+    // whole appeal is watching the world go past.
+    const paneLength = 1.95;
+    const paneSpacing = (CAR_LENGTH - 4.8) / 6;
+    const windowBottom = FLOOR_Y + 0.9;
+    const windowTop = FLOOR_Y + 2.08;
     for (const side of [-1, 1]) {
-      shell.push(this._box(0.13, 2.5, CAR_LENGTH, side * (HALF_W - 0.065), FLOOR_Y + 1.25, 0));
+      const x = side * (HALF_W - 0.065);
+      // Below and above the glazing.
+      shell.push(this._box(0.13, windowBottom - FLOOR_Y, CAR_LENGTH, x, (FLOOR_Y + windowBottom) / 2, 0));
+      shell.push(this._box(0.13, FLOOR_Y + 2.5 - windowTop, CAR_LENGTH, x, (windowTop + FLOOR_Y + 2.5) / 2, 0));
+      // Pillars between the panes, and at each end of the run.
+      const paneHeight = windowTop - windowBottom;
+      for (let i = 0; i <= 7; i++) {
+        const z = -HALF_L + 2.4 + (i - 0.5) * paneSpacing;
+        const width = i === 0 || i === 7 ? paneSpacing - paneLength + 2.0 : paneSpacing - paneLength;
+        const centre = i === 0 ? z - 0.9 : i === 7 ? z + 0.9 : z;
+        shell.push(this._box(0.13, paneHeight, Math.max(width, 0.3), x, (windowBottom + windowTop) / 2, centre));
+      }
     }
     for (const end of [-1, 1]) {
       // Two panels leaving a gangway aperture in the middle.
@@ -237,12 +259,17 @@ export class TrainCar extends Vehicle {
     // Confinement volume: generous enough to include the gangways.
     c.addBounds({ x: 0, y: FLOOR_Y + 1.4, z: 0, sx: CAR_WIDTH + 0.2, sy: 3.4, sz: CAR_LENGTH + 3.2 });
 
-    // Interior lighting, kept cheap: two point lights per car, only lit when
-    // the interior is actually being rendered.
+    // Interior lighting.
+    //
+    // Three.js uses physical units for light intensity, where a point light
+    // bright enough to fill a room is in the tens, not single digits. At the
+    // handful of candela that looks reasonable in older examples a carriage
+    // renders essentially black, which is exactly what it did. Four lamps down
+    // the car at a realistic intensity give an even, warm interior.
     this.lights = [];
-    for (const z of [-HALF_L * 0.45, HALF_L * 0.45]) {
-      const light = new PointLight(0xffe2b0, 0, 11, 1.8);
-      light.position.set(0, CEILING_Y - 0.35, z);
+    for (const z of [-HALF_L * 0.6, 0, HALF_L * 0.6]) {
+      const light = new PointLight(0xffdfae, 0, 16, 1.5);
+      light.position.set(0, CEILING_Y - 0.3, z);
       this.interiorGroup.add(light);
       this.lights.push(light);
     }
@@ -606,7 +633,7 @@ export class TrainCar extends Vehicle {
     if (this.interiorVisible === visible) return;
     this.interiorVisible = visible;
     this.interiorGroup.visible = visible;
-    for (const light of this.lights) light.intensity = visible ? 2.6 : 0;
+    for (const light of this.lights) light.intensity = visible ? 30 : 0;
   }
 
   /** Cars are positioned by `Train`; they have no independent motion. */

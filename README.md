@@ -194,11 +194,26 @@ and indistinguishable from broken controls in play: a table 10 cm too wide
 leaves a gap the player cannot pass, and holding `W` simply does nothing.
 
 **`node scripts/smoke.mjs`** — drives the real production build in headless
-Chromium and fails on any console error. It walks, sprints, jumps, drives the
-car, flies the helicopter, sails the yacht, takes the jet off, engages the
-autopilot, walks the cabin in flight, jumps out, deploys the parachute, lands,
-teleports to the moving train, walks between carriages at speed, alights, swims
-and recovers from an invalid position. Add `--shots` to write screenshots.
+Chromium and fails on any console error. Seventy checks covering: walking,
+sprinting, jumping; driving, braking, exiting and re-entering the car;
+teleporting aboard the moving train, walking three carriages aft at 97 km/h and
+back to the locomotive, then alighting; flying and landing the helicopter;
+sailing and steering the yacht; boarding the jet, walking to the flight deck,
+taking off, engaging the autopilot, walking the cabin at 206 kt and returning;
+opening the service door, jumping, reaching terminal velocity, deploying and
+steering the canopy, landing, and confirming it cannot be redeployed on the
+ground; swimming; and recovering from an invalid position.
+
+It waits on *rendered frames* rather than wall-clock time. Under software
+rendering a frame can take a second, and time-based waits expire before the
+game has simulated anything — which looks exactly like broken controls.
+
+**`node scripts/shots.mjs`** — jumps straight to a set of vantage points and
+writes screenshots to `screenshots/` (git-ignored).
+
+**`node scripts/plan-world.mjs`** — re-solves landmark placements against the
+generated terrain. Run it if you change the seed or the terrain functions, then
+paste the results into `Config.PLACES`.
 
 ---
 
@@ -212,6 +227,10 @@ and recovers from an invalid position. Add `--shots` to write screenshots.
   and vehicles pass through trunks.
 - **Helicopter and yacht interiors are shallow.** Both are walkable, but they
   have far less furnished detail than the jet or the carriages.
+- **Lateral drift on curves.** Walking a carriage while the train is on a bend
+  makes you drift toward a wall, because the frame handoff preserves your world
+  heading. It is arguably correct — it happens on real trains — but it means
+  long walks need steering.
 - **Single time of day.** The day/night machinery is implemented and the sun can
   be driven, but the clock is stopped at mid-afternoon by default.
 - **Software-rendered frame rates.** The smoke test runs under SwiftShader at
