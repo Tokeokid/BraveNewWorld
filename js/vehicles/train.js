@@ -166,8 +166,14 @@
    * neighbours put down a plate that overlaps in the middle, so the walking
    * surface is continuous while you cross.
    */
-  function gangwayFloor(I, halfLen, sign) {
-    var z0 = sign * (halfLen - 0.2), z1 = sign * (halfLen + 1.05);
+  /**
+   * Bridge the gap to the next car. The rake is not uniform — the locomotive
+   * is shorter than the coaches — so the plate is sized from the real gap and
+   * runs all the way to the neighbour's end, giving the two plates an overlap
+   * to hand over on.
+   */
+  function gangwayFloor(I, halfLen, sign, gap) {
+    var z0 = sign * (halfLen - 0.2), z1 = sign * (halfLen + gap + 0.1);
     I.addFloor(-0.55, Math.min(z0, z1), 0.55, Math.max(z0, z1), 0);
     I.addWall(0.55, Math.min(z0, z1), 0.95, Math.max(z0, z1), 0, CEIL);
     I.addWall(-0.95, Math.min(z0, z1), -0.55, Math.max(z0, z1), 0, CEIL);
@@ -176,8 +182,6 @@
   function stdCollision(I, halfLen, hasFrontDoor, hasRearDoor) {
     halfLen = halfLen || HALF;
     I.addFloor(-HW + 0.08, -halfLen + 0.15, HW - 0.08, halfLen - 0.15, 0);
-    if (hasFrontDoor !== false) gangwayFloor(I, halfLen, 1);
-    if (hasRearDoor !== false) gangwayFloor(I, halfLen, -1);
     I.addWall(HW - 0.06, -halfLen, HW + 0.4, halfLen, 0, CEIL);
     I.addWall(-HW - 0.4, -halfLen, -HW + 0.06, halfLen, 0, CEIL);
     // end walls, with a gap in the middle where the gangway door is
@@ -283,7 +287,6 @@
 
       var I = car.interior;
       I.addFloor(-HW + 0.08, -halfLen + 0.15, HW - 0.08, halfLen - 0.15, 0);
-      gangwayFloor(I, halfLen, -1);
       I.addWall(HW - 0.06, -halfLen, HW + 0.4, halfLen, 0, CEIL);
       I.addWall(-HW - 0.4, -halfLen, -HW + 0.06, halfLen, 0, CEIL);
       I.addWall(-HW, halfLen - 0.35, HW, halfLen, 0, CEIL);          // cab front
@@ -686,11 +689,15 @@
     train.cars.forEach(function (car, i) {
       var hl = car.halfLen;
       if (i > 0) {
-        car.interior.addPortal(-0.55, hl + 0.30, 0.55, hl + 0.80, 0, CEIL,
+        var gapF = CAR_LEN - hl - train.cars[i - 1].halfLen;
+        gangwayFloor(car.interior, hl, 1, gapF);
+        car.interior.addPortal(-0.55, hl + gapF * 0.5, 0.55, hl + gapF * 0.5 + 0.3, 0, CEIL,
           function () { return train.cars[i - 1]; }, 1);
       }
       if (i < train.cars.length - 1) {
-        car.interior.addPortal(-0.55, -hl - 0.80, 0.55, -hl - 0.30, 0, CEIL,
+        var gapR = CAR_LEN - hl - train.cars[i + 1].halfLen;
+        gangwayFloor(car.interior, hl, -1, gapR);
+        car.interior.addPortal(-0.55, -hl - gapR * 0.5 - 0.3, 0.55, -hl - gapR * 0.5, 0, CEIL,
           function () { return train.cars[i + 1]; }, -1);
       }
     });

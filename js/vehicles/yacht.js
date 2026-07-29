@@ -363,7 +363,8 @@
     // galley + furniture
     I.addWallBox(3.6, 6.0, 1.2, 4.0, DECK, DECK + 1.6);
     I.addWallBox(-3.7, 6.0, 1.0, 4.0, DECK, DECK + 1.6);
-    I.addWallBox(3.2, -8.4, 1.0, 4.2, DECK, DECK + 0.9);
+    // starboard armchairs sit aft of the companionway, clear of the stairwell
+    I.addWallBox(2.9, -11.1, 0.9, 2.6, DECK, DECK + 0.9);
     I.addWallBox(-3.2, -8.4, 1.0, 4.2, DECK, DECK + 0.9);
     I.addWallBox(0, 1.4, 2.0, 3.2, DECK, DECK + 0.8);
 
