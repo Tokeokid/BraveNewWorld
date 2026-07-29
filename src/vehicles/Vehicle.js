@@ -161,8 +161,21 @@ export class Vehicle {
     return this.root.position;
   }
 
+  /**
+   * Heading about world Y.
+   *
+   * Backed directly by the transform rather than by a shadow field, so a
+   * subclass that steers by writing `this.heading` and one that writes
+   * `root.rotation.y` cannot disagree. The setter is not optional: without it
+   * an assignment throws in strict mode, which is exactly how the yacht failed
+   * to construct at all.
+   */
   get heading() {
     return this.root.rotation.y;
+  }
+
+  set heading(value) {
+    this.root.rotation.y = value;
   }
 
   setPose(position, heading) {

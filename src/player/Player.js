@@ -534,6 +534,29 @@ export class Player {
     }
   }
 
+  /**
+   * Places the player at an explicit position *inside* a frame, standing.
+   *
+   * Distinct from `attachTo`, which preserves world position: this is for
+   * boarding by teleport, where the whole point is to choose the local spot —
+   * the middle of the lounge, say — rather than to keep the player wherever
+   * they happened to be standing.
+   */
+  enterFrameAt(frame, localPosition, localYaw = 0) {
+    this.frame = frame;
+    this.vehicle = null;
+    this.seat = null;
+    this.eyeHeight = PLAYER.EYE_HEIGHT;
+    this.state = PlayerState.WALK;
+    frame.sync();
+    this.position.copy(localPosition);
+    this.velocity.set(0, 0, 0);
+    this.yaw = localYaw;
+    this._stuckTimer = 0;
+    this.getWorldPosition(this.worldPosition);
+    bus.emit('player:boarded', { frame });
+  }
+
   /** Leaves a seat but stays inside the vehicle, walking in its local space. */
   standUpInside(localPosition) {
     this.state = PlayerState.WALK;

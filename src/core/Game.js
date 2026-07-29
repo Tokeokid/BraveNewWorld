@@ -19,6 +19,7 @@ import { Player, PlayerState } from '../player/Player.js';
 import { CameraRig, CameraMode } from '../player/CameraRig.js';
 
 import { VehicleManager } from '../vehicles/VehicleManager.js';
+import { AudioSystem } from '../systems/Audio.js';
 import { HUD } from '../ui/HUD.js';
 import { WorldMap } from '../ui/WorldMap.js';
 import { PauseMenu } from '../ui/PauseMenu.js';
@@ -193,9 +194,15 @@ export class Game {
       onResetWorld: () => this.resetWorldState(),
     });
 
-    this.engine.renderer.domElement.addEventListener('click', () => {
+    // Audio must be created from a user gesture, so the same click that grabs
+    // the pointer also starts the audio graph.
+    this.audio = new AudioSystem(this.save.settings);
+    const beginSession = () => {
+      this.audio.start();
       if (this.state === GameState.PLAYING) this.input.requestPointerLock();
-    });
+    };
+    this.engine.renderer.domElement.addEventListener('click', beginSession);
+    window.addEventListener('keydown', () => this.audio.start(), { once: true });
 
     bus.on('pointerlock', (locked) => {
       // Losing the pointer mid-play is the browser's way of saying "menu".
@@ -265,6 +272,21 @@ export class Game {
 
   recoverPlayer() {
     this.player.recover();
+  }
+
+  /**
+   * Puts the player aboard the moving train, wherever it currently is.
+   *
+   * The destination is a point in the carriage's own local space, so this
+   * cannot deposit the player under the floor, beside the track or inside the
+   * bogies no matter where the train is on the loop or how fast it is going.
+   */
+  teleportToTrain() {
+    if (!this.train) return;
+    this.train.teleportAboard(this.player);
+    // Stream terrain around the train so the windows are not looking at a void.
+    const lead = this.train.cars[0].root.position;
+    this.terrain.flushLevel0(lead.x, lead.z);
   }
 
   /**
@@ -377,6 +399,9 @@ export class Game {
       if (this.state === GameState.MAP) this.setState(GameState.PLAYING);
       else if (this.state === GameState.PLAYING) this.setState(GameState.MAP);
     }
+    if (this.input.consumePress('teleportTrain') && this.state === GameState.PLAYING) {
+      this.teleportToTrain();
+    }
     if (this.input.consumePress('debug')) {
       const next = !this.save.settings.debug;
       this.save.patchSettings({ debug: next });
@@ -396,6 +421,15 @@ export class Game {
     if (this.input.consumePress('camera')) this.cycleCamera();
     if (this.input.consumePress('reset')) this.handleReset();
 
+    // Parachute. Deliberately checked before anything else can consume Q, and
+    // only meaningful in freefall — deploying after landing is impossible
+    // because the player is no longer in that state.
+    if (player.state === PlayerState.FREEFALL && this.input.consumePress('parachute')) {
+      if (!player.deployParachute()) {
+        this.hud.toast('Canopy failed to deploy', 'bad');
+      }
+    }
+
     // 3. Camera.
     this.updateCamera(dt);
 
@@ -408,6 +442,8 @@ export class Game {
     this.water.update(dt, view, this.environment);
     this.terrain.update(view.x, view.z);
     this.cameraRig.updateClipping(Math.max(0, view.y), !!player.frame);
+
+    if (this.audio) this.audio.update(dt, this);
 
     this._autosave(dt);
   }
@@ -532,12 +568,63 @@ export class Game {
       chips.push({ id: 'chute', label: 'Canopy open', tone: 'good' });
     }
     chips.push(...this.vehicles.chips(player));
+    // The train's status is worth knowing wherever the player is: it is the
+    // clearest signal that the world keeps running without them.
+    if (this.train && !this.vehicles.currentVehicle(player)) {
+      chips.push({ id: 'train-status', label: `Express · ${this.train.statusText()}`, tone: '' });
+    }
     this.hud.setChips(chips);
 
-    this.hud.setInstruments(this.vehicles.instruments(player));
+    const skydiving = player.state === PlayerState.FREEFALL || player.state === PlayerState.PARACHUTE;
+    if (skydiving) {
+      const agl = player.getAltitudeAboveGround();
+      this.hud.setInstruments({
+        name: player.state === PlayerState.FREEFALL ? 'Freefall' : 'Canopy',
+        mode: '',
+        readouts: [
+          { key: 'agl', label: 'Altitude', value: `${agl.toFixed(0)} m`, tone: agl < 300 ? 'warn' : '' },
+          {
+            key: 'vs',
+            label: 'Descent',
+            value: `${Math.abs(player.velocity.y).toFixed(0)} m/s`,
+            tone: player.state === PlayerState.FREEFALL && agl < 400 ? 'bad' : '',
+          },
+          { key: 'gs', label: 'Ground speed', value: `${Math.hypot(player.velocity.x, player.velocity.z).toFixed(0)} m/s` },
+          {
+            key: 'chute',
+            label: 'Canopy',
+            value: player.state === PlayerState.PARACHUTE ? 'OPEN' : 'STOWED',
+            tone: player.state === PlayerState.PARACHUTE ? 'good' : 'warn',
+          },
+        ],
+      });
+      this.hud.setAltitudeWarning(player.state === PlayerState.FREEFALL && agl < 350);
+    } else {
+      this.hud.setInstruments(this.vehicles.instruments(player));
+      this.hud.setAltitudeWarning(false);
+    }
 
     const prompt = this.vehicles.currentPrompt;
     this.hud.setPrompt(prompt ? { key: prompt.key, label: prompt.label } : null);
+
+    if (skydiving) {
+      this.hud.setContextControls({
+        rows:
+          player.state === PlayerState.FREEFALL
+            ? [
+                ['W A S D', 'Steer your body'],
+                ['Q', 'Deploy the parachute'],
+                ['R', 'Emergency recovery'],
+              ]
+            : [
+                ['W', 'Dive'],
+                ['S', 'Flare / brake'],
+                ['A D', 'Turn'],
+                ['Space', 'Hold height'],
+              ],
+      });
+      return;
+    }
 
     const vehicleHints = this.vehicles.controlHints(player);
     this.hud.setContextControls(

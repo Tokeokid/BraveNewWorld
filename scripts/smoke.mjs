@@ -423,6 +423,554 @@ try {
   if (Math.abs(carReset.y - carReset.terrain) < 2) ok('car reset back onto the road');
   else fail('car reset', JSON.stringify(carReset));
 
+  // --- the moving train ---------------------------------------------------
+  step('the train runs without the player');
+  const trainA = await page.evaluate(() => ({
+    distance: window.__bnw.train.distance,
+    speed: window.__bnw.train.speed,
+    x: window.__bnw.train.cars[0].root.position.x,
+    z: window.__bnw.train.cars[0].root.position.z,
+  }));
+  await frames(40);
+  const trainB = await page.evaluate(() => ({
+    distance: window.__bnw.train.distance,
+    speed: window.__bnw.train.speed,
+    x: window.__bnw.train.cars[0].root.position.x,
+    z: window.__bnw.train.cars[0].root.position.z,
+  }));
+  const trainMoved = Math.hypot(trainB.x - trainA.x, trainB.z - trainA.z);
+  if (trainMoved > 3) ok(`train travelled ${trainMoved.toFixed(0)} m at ${(trainB.speed * 3.6).toFixed(0)} km/h while the player was elsewhere`);
+  else fail('train motion', `moved ${trainMoved.toFixed(1)} m`);
+
+  step('teleporting aboard the moving train');
+  await page.evaluate(() => window.__bnw.teleportToTrain());
+  await frames(6);
+  const aboard = await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.train.carContaining(g.player);
+    const p = g.player.worldPosition;
+    const railY = g.field.height(p.x, p.z);
+    return {
+      car: car ? car.name : null,
+      index: car ? car.index : -1,
+      frame: g.player.frame ? g.player.frame.id : null,
+      grounded: g.player.grounded,
+      localY: g.player.position.y,
+      aboveGround: p.y - railY,
+      trainSpeed: g.train.speed,
+    };
+  });
+  if (aboard.car) ok(`boarded the ${aboard.car} at ${(aboard.trainSpeed * 3.6).toFixed(0)} km/h`);
+  else fail('teleport to train', JSON.stringify(aboard));
+  if (aboard.grounded) ok('standing on the carriage floor');
+  else fail('train footing', JSON.stringify(aboard));
+  if (aboard.aboveGround > 0.5) ok(`inside the carriage, ${aboard.aboveGround.toFixed(1)} m above the track bed`);
+  else fail('train placement', `only ${aboard.aboveGround.toFixed(2)} m above the ground`);
+  await shot('08-train-interior');
+
+  step('walking between carriages while it moves');
+  const startCar = aboard.index;
+  // Face along the train, then walk toward the rear.
+  await page.evaluate(() => {
+    window.__bnw.player.yaw = Math.PI; // +Z is toward the rear of the rake
+  });
+  await holdFor(['KeyW'], 150);
+  await frames(4);
+  const rearCar = await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.train.carContaining(g.player);
+    const p = g.player.worldPosition;
+    return {
+      index: car ? car.index : -1,
+      name: car ? car.name : null,
+      grounded: g.player.grounded,
+      aboveGround: p.y - g.field.height(p.x, p.z),
+      speed: g.train.speed,
+      localZ: g.player.position.z,
+    };
+  });
+  if (rearCar.index !== startCar && rearCar.index >= 0) {
+    ok(`walked from car ${startCar} into car ${rearCar.index} (${rearCar.name}) while moving at ${(rearCar.speed * 3.6).toFixed(0)} km/h`);
+  } else {
+    fail('walking between carriages', JSON.stringify(rearCar));
+  }
+  if (rearCar.grounded && rearCar.aboveGround > 0.5) ok('never fell through the gangway');
+  else fail('gangway footing', JSON.stringify(rearCar));
+
+  step('walking back toward the locomotive');
+  await page.evaluate(() => {
+    window.__bnw.player.yaw = 0;
+  });
+  await holdFor(['KeyW'], 220);
+  await frames(4);
+  const back = await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.train.carContaining(g.player);
+    return {
+      index: car ? car.index : -1,
+      name: car ? car.name : null,
+      grounded: g.player.grounded,
+      localX: +g.player.position.x.toFixed(2),
+      localZ: +g.player.position.z.toFixed(2),
+    };
+  });
+  if (back.index >= 0 && back.index < rearCar.index) ok(`returned forward to car ${back.index} (${back.name})`);
+  else fail('walking forward', JSON.stringify(back));
+
+  step('the player rides with the train');
+  const rideA = await page.evaluate(() => ({ ...window.__bnw.player.worldPosition }));
+  await frames(30);
+  const rideB = await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.train.carContaining(g.player);
+    return {
+      pos: { ...g.player.worldPosition },
+      car: car ? car.index : -1,
+      offset: car ? g.player.position.z : 0,
+      grounded: g.player.grounded,
+    };
+  });
+  const carried2 = Math.hypot(rideB.pos.x - rideA.x, rideB.pos.z - rideA.z);
+  if (carried2 > 5 && rideB.grounded) ok(`carried ${carried2.toFixed(0)} m along the line while standing`);
+  else fail('riding the train', `${carried2.toFixed(1)} m, grounded ${rideB.grounded}`);
+  await shot('09-train-moving');
+
+  step('leaving the train');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    // Stop the train so alighting is permitted, as at a station.
+    g.train.speed = 0;
+    g.train.targetSpeed = 0;
+    g.train.dwellTimer = 30;
+  });
+  await frames(4);
+  const alightPrompt = await page.evaluate(() => {
+    const p = window.__bnw.vehicles.currentPrompt;
+    return p ? p.label : null;
+  });
+  if (alightPrompt) ok(`prompt offered: "${alightPrompt}"`);
+  else fail('alight prompt', 'no way to get off the train');
+  await page.keyboard.press('KeyE');
+  await frames(6);
+  const offTrain = await page.evaluate(() => {
+    const g = window.__bnw;
+    const p = g.player.worldPosition;
+    return {
+      frame: g.player.frame ? g.player.frame.id : null,
+      state: g.player.state,
+      y: p.y,
+      terrain: g.field.height(p.x, p.z),
+    };
+  });
+  if (offTrain.frame === null && offTrain.state === 'walk') ok('stepped down onto the ground');
+  else fail('leaving the train', JSON.stringify(offTrain));
+  if (Math.abs(offTrain.y - offTrain.terrain) < 3) ok('alighted onto solid ground');
+  else fail('alight placement', JSON.stringify(offTrain));
+
+  // --- helicopter ---------------------------------------------------------
+  step('flying the Zephyr');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const h = g.vehicles.get('zephyr');
+    const V = g.player.worldPosition.constructor;
+    const spot = h.frame.localToWorld({ x: -3.0, y: -0.5, z: -0.6 }, new V());
+    g.player.teleport({ x: spot.x, y: g.field.height(spot.x, spot.z) + 0.2, z: spot.z });
+  });
+  await frames(4);
+  await page.keyboard.press('KeyE');
+  await frames(4);
+  let heliState = await page.evaluate(() => {
+    const g = window.__bnw;
+    const h = g.vehicles.get('zephyr');
+    return { seated: g.player.state === 'seated', operator: h.operator === g.player };
+  });
+  if (heliState.operator) ok('took the helicopter controls');
+  else fail('helicopter entry', JSON.stringify(heliState));
+
+  // Start the engines, wait for the rotor, then climb.
+  await page.keyboard.press('KeyE');
+  await frames(3);
+  const started = await page.evaluate(() => window.__bnw.vehicles.get('zephyr').enginesOn);
+  if (started) ok('engines started');
+  else fail('helicopter start', 'engines did not start');
+
+  await frames(120); // rotor spin-up
+  const heliBefore = await page.evaluate(() => ({ ...window.__bnw.vehicles.get('zephyr').root.position }));
+  await holdFor(['Space'], 90);
+  await frames(30);
+  const heliAfter = await page.evaluate(() => {
+    const g = window.__bnw;
+    const h = g.vehicles.get('zephyr');
+    return { y: h.root.position.y, agl: h.altitudeAGL(), rotor: h.rotorSpeed, onGround: h.onGround };
+  });
+  if (heliAfter.agl > 6) ok(`climbed to ${heliAfter.agl.toFixed(0)} m above ground`);
+  else fail('helicopter climb', JSON.stringify(heliAfter));
+  await shot('10-helicopter');
+
+  step('translating and landing the helicopter');
+  const transA = await page.evaluate(() => ({ ...window.__bnw.vehicles.get('zephyr').root.position }));
+  await holdFor(['KeyW'], 70);
+  await frames(20);
+  const transB = await page.evaluate(() => ({ ...window.__bnw.vehicles.get('zephyr').root.position }));
+  const translated = Math.hypot(transB.x - transA.x, transB.z - transA.z);
+  if (translated > 8) ok(`translated ${translated.toFixed(0)} m by tilting the disc`);
+  else fail('helicopter translation', `moved ${translated.toFixed(1)} m`);
+
+  await holdFor(['KeyC'], 160);
+  await frames(30);
+  const landed = await page.evaluate(() => {
+    const h = window.__bnw.vehicles.get('zephyr');
+    return { onGround: h.onGround, agl: h.altitudeAGL() };
+  });
+  if (landed.onGround) ok('landed back on the skids');
+  else fail('helicopter landing', JSON.stringify(landed));
+  await page.evaluate(() => window.__bnw.vehicles.get('zephyr').reset());
+  await frames(3);
+
+  // --- yacht --------------------------------------------------------------
+  step('piloting the Halcyon');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const y = g.vehicles.get('halcyon');
+    y.boardPlayer(g.player);
+  });
+  await frames(4);
+  const boardedYacht = await page.evaluate(() => {
+    const g = window.__bnw;
+    const y = g.vehicles.get('halcyon');
+    return {
+      frame: g.player.frame ? g.player.frame.id : null,
+      grounded: g.player.grounded,
+      aboveSea: g.player.worldPosition.y,
+      hullY: y.root.position.y,
+    };
+  });
+  if (boardedYacht.frame === 'halcyon' && boardedYacht.grounded) ok('aboard the yacht, standing on deck');
+  else fail('boarding the yacht', JSON.stringify(boardedYacht));
+
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    g.vehicles.get('halcyon').enter(g.player, 'helm');
+  });
+  await frames(4);
+  const yachtBefore = await page.evaluate(() => ({ ...window.__bnw.vehicles.get('halcyon').root.position }));
+  await holdFor(['KeyW', 'ShiftLeft'], 120);
+  await frames(6);
+  const yachtAfter = await page.evaluate(() => {
+    const g = window.__bnw;
+    const y = g.vehicles.get('halcyon');
+    return {
+      x: y.root.position.x,
+      y: y.root.position.y,
+      z: y.root.position.z,
+      speed: y.forward,
+      seabed: g.field.height(y.root.position.x, y.root.position.z),
+    };
+  });
+  const sailed = Math.hypot(yachtAfter.x - yachtBefore.x, yachtAfter.z - yachtBefore.z);
+  if (sailed > 15) ok(`made ${sailed.toFixed(0)} m at ${(yachtAfter.speed * 1.94384).toFixed(1)} knots`);
+  else fail('yacht motion', `moved ${sailed.toFixed(1)} m`);
+  if (Math.abs(yachtAfter.y) < 2.5 && yachtAfter.seabed < 0) ok('hull stayed on the sea surface, over water');
+  else fail('yacht flotation', JSON.stringify(yachtAfter));
+  await shot('11-yacht');
+
+  step('steering the yacht');
+  const headingA = await page.evaluate(() => window.__bnw.vehicles.get('halcyon').heading);
+  await holdFor(['KeyW', 'KeyA'], 70);
+  const headingB = await page.evaluate(() => window.__bnw.vehicles.get('halcyon').heading);
+  if (Math.abs(headingB - headingA) > 0.12) ok(`came round ${(((headingB - headingA) * 180) / Math.PI).toFixed(0)} degrees`);
+  else fail('yacht steering', `heading changed by ${(((headingB - headingA) * 180) / Math.PI).toFixed(1)} degrees`);
+
+  // --- the jet ------------------------------------------------------------
+  step('boarding the Aurora');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const jet = g.vehicles.get('aurora');
+    const V = g.player.worldPosition.constructor;
+    const spot = jet.frame.localToWorld({ x: -3.2, y: -1.62, z: -8.6 }, new V());
+    g.player.teleport({ x: spot.x, y: g.field.height(spot.x, spot.z) + 0.2, z: spot.z });
+  });
+  await frames(4);
+  const jetPrompt = await page.evaluate(() => {
+    const p = window.__bnw.vehicles.currentPrompt;
+    return p ? p.label : null;
+  });
+  if (jetPrompt) ok(`prompt offered: "${jetPrompt}"`);
+  else fail('jet boarding prompt', 'nothing offered beside the airstair');
+  await page.keyboard.press('KeyE');
+  await frames(5);
+  const inJet = await page.evaluate(() => {
+    const g = window.__bnw;
+    return { frame: g.player.frame ? g.player.frame.id : null, grounded: g.player.grounded };
+  });
+  if (inJet.frame === 'aurora' && inJet.grounded) ok('aboard the jet, standing in the cabin');
+  else fail('boarding the jet', JSON.stringify(inJet));
+  await shot('12-jet-cabin');
+
+  step('walking forward to the flight deck');
+  await page.evaluate(() => {
+    window.__bnw.player.yaw = 0; // -Z is toward the nose
+  });
+  await holdFor(['KeyW'], 60);
+  await frames(4);
+  const atDeck = await page.evaluate(() => ({
+    z: +window.__bnw.player.position.z.toFixed(2),
+    prompt: window.__bnw.vehicles.currentPrompt ? window.__bnw.vehicles.currentPrompt.label : null,
+  }));
+  if (atDeck.z < -9.5) ok(`walked forward to the flight deck (z = ${atDeck.z})`);
+  else fail('walking to the cockpit', JSON.stringify(atDeck));
+
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    g.vehicles.get('aurora').enter(g.player, 'pilot');
+  });
+  await frames(4);
+
+  step('taking off');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const jet = g.vehicles.get('aurora');
+    const field = g.field;
+    // Line the aircraft up at the threshold, pointing down the runway.
+    const rw = g.landmarks.airport.runway;
+    jet.setPose(
+      { x: rw.x - rw.halfLength + 120, y: field.height(rw.x - rw.halfLength + 120, rw.z) + 1.9, z: rw.z },
+      -Math.PI / 2
+    );
+    jet.velocity.set(0, 0, 0);
+    jet.onGround = true;
+    jet.gearDown = true;
+    jet.gearPosition = 1;
+  });
+  await frames(6);
+  await page.keyboard.down('ShiftLeft');
+  await frames(90); // spool up and accelerate
+  const rollSpeed = await page.evaluate(() => window.__bnw.vehicles.get('aurora').airspeed);
+  ok(`accelerating through ${(rollSpeed * 1.94384).toFixed(0)} kt on the roll`);
+  await page.keyboard.down('KeyS'); // pull back to rotate
+  await frames(70);
+  await page.keyboard.up('KeyS');
+  await frames(60);
+  const airborne = await page.evaluate(() => {
+    const jet = window.__bnw.vehicles.get('aurora');
+    return {
+      onGround: jet.onGround,
+      agl: jet.altitudeAGL(),
+      ias: jet.airspeed * 1.94384,
+      y: jet.root.position.y,
+    };
+  });
+  if (!airborne.onGround && airborne.agl > 25) {
+    ok(`rotated and climbed to ${airborne.agl.toFixed(0)} m at ${airborne.ias.toFixed(0)} kt`);
+  } else {
+    fail('take-off', JSON.stringify(airborne));
+  }
+  await shot('13-jet-takeoff');
+
+  step('climbing away and engaging autopilot');
+  await page.keyboard.press('KeyG'); // gear up
+  await frames(4);
+  await page.keyboard.down('KeyS');
+  await frames(120);
+  await page.keyboard.up('KeyS');
+  await page.keyboard.up('ShiftLeft');
+  await frames(40);
+  const climbed = await page.evaluate(() => {
+    const jet = window.__bnw.vehicles.get('aurora');
+    return { agl: jet.altitudeAGL(), y: jet.root.position.y, gear: jet.gearPosition };
+  });
+  ok(`at ${climbed.y.toFixed(0)} m (${climbed.agl.toFixed(0)} m AGL), gear ${climbed.gear < 0.1 ? 'up' : 'down'}`);
+
+  await page.evaluate(() => {
+    const jet = window.__bnw.vehicles.get('aurora');
+    // Ensure enough height for the walkabout regardless of how the climb went.
+    if (jet.root.position.y < 900) jet.root.position.y = 1400;
+    jet.velocity.y = 0;
+  });
+  await page.keyboard.press('KeyP');
+  await frames(6);
+  const apOn = await page.evaluate(() => window.__bnw.vehicles.get('aurora').autopilot);
+  if (apOn) ok('autopilot engaged');
+  else fail('autopilot', 'did not engage');
+
+  step('leaving the flight deck in flight');
+  await frames(60);
+  await page.keyboard.press('KeyE');
+  await frames(6);
+  const leftSeat = await page.evaluate(() => {
+    const g = window.__bnw;
+    const jet = g.vehicles.get('aurora');
+    return {
+      state: g.player.state,
+      frame: g.player.frame ? g.player.frame.id : null,
+      grounded: g.player.grounded,
+      autopilot: jet.autopilot,
+      alt: jet.root.position.y,
+      localZ: +g.player.position.z.toFixed(2),
+    };
+  });
+  if (leftSeat.state === 'walk' && leftSeat.frame === 'aurora' && leftSeat.grounded) {
+    ok(`stood up in the cabin at ${leftSeat.alt.toFixed(0)} m, autopilot ${leftSeat.autopilot ? 'flying' : 'OFF'}`);
+  } else {
+    fail('leaving the seat in flight', JSON.stringify(leftSeat));
+  }
+
+  step('walking the cabin while the autopilot flies');
+  const cabinA = await page.evaluate(() => ({
+    z: window.__bnw.player.position.z,
+    worldY: window.__bnw.player.worldPosition.y,
+    jetY: window.__bnw.vehicles.get('aurora').root.position.y,
+  }));
+  await page.evaluate(() => {
+    window.__bnw.player.yaw = Math.PI; // aft
+  });
+  await holdFor(['KeyW'], 130);
+  await frames(6);
+  const cabinB = await page.evaluate(() => {
+    const g = window.__bnw;
+    const jet = g.vehicles.get('aurora');
+    return {
+      z: g.player.position.z,
+      grounded: g.player.grounded,
+      frame: g.player.frame ? g.player.frame.id : null,
+      autopilot: jet.autopilot,
+      jetY: jet.root.position.y,
+      jetSpeed: jet.airspeed,
+      worldY: g.player.worldPosition.y,
+    };
+  });
+  const cabinWalk = cabinB.z - cabinA.z;
+  if (cabinWalk > 6 && cabinB.grounded && cabinB.frame === 'aurora') {
+    ok(`walked ${cabinWalk.toFixed(1)} m aft through the cabin at ${(cabinB.jetSpeed * 1.94384).toFixed(0)} kt`);
+  } else {
+    fail('walking the cabin in flight', JSON.stringify(cabinB));
+  }
+  if (cabinB.autopilot && Math.abs(cabinB.jetY - cabinA.jetY) < 220) {
+    ok(`autopilot held ${cabinB.jetY.toFixed(0)} m throughout`);
+  } else {
+    fail('autopilot hold', `altitude went ${cabinA.jetY.toFixed(0)} -> ${cabinB.jetY.toFixed(0)}`);
+  }
+  await shot('14-jet-cabin-flight');
+
+  step('returning to the flight deck');
+  await page.evaluate(() => {
+    window.__bnw.player.yaw = 0;
+  });
+  await holdFor(['KeyW'], 160);
+  await frames(6);
+  const returned = await page.evaluate(() => ({
+    z: +window.__bnw.player.position.z.toFixed(2),
+    grounded: window.__bnw.player.grounded,
+  }));
+  if (returned.z < -9.0) ok(`walked back to the flight deck (z = ${returned.z})`);
+  else fail('returning to the cockpit', JSON.stringify(returned));
+
+  // --- skydiving ----------------------------------------------------------
+  step('opening the service door and jumping');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const jet = g.vehicles.get('aurora');
+    if (jet.root.position.y < 900) jet.root.position.y = 1400;
+    // Walk aft to the vestibule and open the door.
+    g.player.position.set(0, 1.67, 7.0);
+    jet.toggleDoor();
+  });
+  await frames(6);
+  const doorState = await page.evaluate(() => {
+    const g = window.__bnw;
+    return { open: g.vehicles.get('aurora').doorOpen, prompt: g.vehicles.currentPrompt ? g.vehicles.currentPrompt.label : null };
+  });
+  if (doorState.open) ok('service door opened');
+  else fail('service door', JSON.stringify(doorState));
+
+  const jumpAlt = await page.evaluate(() => window.__bnw.vehicles.get('aurora').root.position.y);
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    g.vehicles.get('aurora').jumpOut(g.player, g);
+  });
+  await frames(8);
+  const falling = await page.evaluate(() => {
+    const g = window.__bnw;
+    return {
+      state: g.player.state,
+      frame: g.player.frame ? g.player.frame.id : null,
+      vy: g.player.velocity.y,
+      agl: g.player.getAltitudeAboveGround(),
+    };
+  });
+  if (falling.state === 'freefall' && falling.frame === null) {
+    ok(`in freefall from ${jumpAlt.toFixed(0)} m, ${falling.agl.toFixed(0)} m AGL`);
+  } else {
+    fail('jumping out', JSON.stringify(falling));
+  }
+  await shot('15-freefall');
+
+  step('reaching terminal velocity');
+  await frames(70);
+  const terminal = await page.evaluate(() => ({
+    vy: window.__bnw.player.velocity.y,
+    agl: window.__bnw.player.getAltitudeAboveGround(),
+    state: window.__bnw.player.state,
+  }));
+  if (terminal.state === 'freefall' && terminal.vy < -35) {
+    ok(`falling at ${Math.abs(terminal.vy).toFixed(0)} m/s, ${terminal.agl.toFixed(0)} m AGL`);
+  } else {
+    fail('freefall', JSON.stringify(terminal));
+  }
+
+  step('deploying the parachute');
+  await page.keyboard.press('KeyQ');
+  await frames(10);
+  const canopy = await page.evaluate(() => ({
+    state: window.__bnw.player.state,
+    vy: window.__bnw.player.velocity.y,
+    agl: window.__bnw.player.getAltitudeAboveGround(),
+  }));
+  if (canopy.state === 'parachute') ok(`canopy open at ${canopy.agl.toFixed(0)} m, descending ${Math.abs(canopy.vy).toFixed(1)} m/s`);
+  else fail('parachute deployment', JSON.stringify(canopy));
+  await frames(30);
+  const slowed = await page.evaluate(() => window.__bnw.player.velocity.y);
+  if (slowed > -9) ok(`descent slowed to ${Math.abs(slowed).toFixed(1)} m/s under canopy`);
+  else fail('canopy drag', `still falling at ${Math.abs(slowed).toFixed(1)} m/s`);
+  await shot('16-canopy');
+
+  step('steering the canopy and landing');
+  const canopyA = await page.evaluate(() => ({ ...window.__bnw.player.worldPosition }));
+  await holdFor(['KeyA'], 40);
+  const steered = await page.evaluate(() => ({ ...window.__bnw.player.worldPosition }));
+  const drift = Math.hypot(steered.x - canopyA.x, steered.z - canopyA.z);
+  if (drift > 10) ok(`flew ${drift.toFixed(0)} m under canopy`);
+  else fail('canopy steering', `drifted only ${drift.toFixed(1)} m`);
+
+  // Fast-forward the descent rather than waiting out a real 1400 m drop.
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const p = g.player;
+    const ground = g.field.height(p.position.x, p.position.z);
+    p.position.y = Math.max(ground, 0) + 18;
+  });
+  await frames(90);
+  const touchdown = await page.evaluate(() => {
+    const g = window.__bnw;
+    const p = g.player.worldPosition;
+    return {
+      state: g.player.state,
+      grounded: g.player.grounded,
+      y: p.y,
+      terrain: g.field.height(p.x, p.z),
+    };
+  });
+  if (touchdown.state === 'walk' && Math.abs(touchdown.y - touchdown.terrain) < 2.5) {
+    ok(`landed and back on foot at ${touchdown.terrain.toFixed(0)} m`);
+  } else {
+    fail('parachute landing', JSON.stringify(touchdown));
+  }
+
+  step('the parachute cannot be deployed on the ground');
+  const afterLanding = await page.evaluate(() => window.__bnw.player.deployParachute());
+  if (afterLanding === false) ok('deployment refused once landed');
+  else fail('parachute guard', 'the canopy deployed after landing');
+
   // --- swimming -----------------------------------------------------------
   step('entering the sea');
   await page.evaluate(() => {

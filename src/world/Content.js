@@ -2,6 +2,10 @@ import { Vector3 } from 'three';
 import { Scatter } from './Scatter.js';
 import { buildStructures } from './Structures.js';
 import { Car } from '../vehicles/Car.js';
+import { Helicopter } from '../vehicles/Helicopter.js';
+import { Yacht } from '../vehicles/Yacht.js';
+import { Jet } from '../vehicles/Jet.js';
+import { Train } from '../vehicles/Train.js';
 import { GRAPHICS_PRESETS, PLACES } from '../core/Config.js';
 
 /**
@@ -25,6 +29,10 @@ export async function attachContent(game, report, yieldFrame) {
 
   report(0.78, 'Delivering vehicles…');
   spawnVehicles(game);
+  await yieldFrame();
+
+  report(0.80, 'Coupling the Continental Express…');
+  attachTrain(game);
   await yieldFrame();
 
   report(0.82, 'Planting forests…');
@@ -74,4 +82,65 @@ function spawnVehicles(game) {
   const car = new Car({ id: 'continental', world: game.world });
   car.setPose(new Vector3(carX, field.height(carX, carZ), carZ), heading);
   game.vehicles.add(car);
+
+  // The jet waits on the apron, lined up with the runway.
+  const airport = game.landmarks.airport;
+  const jet = new Jet({ id: 'aurora', world: game.world });
+  const jetX = airport.apron.x - 120;
+  const jetZ = airport.apron.z + 20;
+  jet.setPose(new Vector3(jetX, field.height(jetX, jetZ) + 1.9, jetZ), Math.PI / 2);
+  game.vehicles.add(jet);
+  game.jet = jet;
+
+  // The helicopter sits on the apron beside it.
+  const heli = new Helicopter({ id: 'zephyr', world: game.world });
+  const heliX = airport.apron.x + 140;
+  const heliZ = airport.apron.z - 40;
+  heli.setPose(new Vector3(heliX, field.height(heliX, heliZ) + 0.24, heliZ), 0);
+  heli.yaw = 0;
+  game.vehicles.add(heli);
+  game.helicopter = heli;
+
+  // The yacht lies alongside the marina pontoons.
+  const berth = game.landmarks.marina.berth;
+  const yacht = new Yacht({ id: 'halcyon', world: game.world });
+  yacht.setPose(new Vector3(berth.x + 26, 0, berth.z), 0);
+  yacht.heading = 0;
+  game.vehicles.add(yacht);
+  game.yacht = yacht;
+}
+
+
+/**
+ * Builds the train and hooks it into the loop.
+ *
+ * The consist is registered with the vehicle manager car by car, so each
+ * carriage participates in the ordinary interaction and instrument systems,
+ * while the `Train` itself is a separate system that owns their motion.
+ */
+function attachTrain(game) {
+  const rail = game.field.paths.get('mainLine');
+  const platforms = game.structures.railway.platforms;
+
+  const train = new Train({
+    world: game.world,
+    path: rail,
+    stations: platforms.map((p) => ({
+      name: p.name,
+      x: p.x,
+      z: p.z,
+      distanceAlong: p.distanceAlong,
+    })),
+  });
+
+  game.train = train;
+  for (const car of train.cars) game.vehicles.add(car);
+
+  // Registered after the vehicle system so carriages are positioned by the
+  // train *before* anything reads their transforms this frame.
+  game.systems.push({
+    name: 'train',
+    update: (dt, g) => train.update(dt, g),
+    collectMarkers: () => [train.mapMarker()],
+  });
 }
