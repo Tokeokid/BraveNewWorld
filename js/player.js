@@ -182,6 +182,8 @@
       P.yaw = yaw === undefined ? Math.PI : yaw;   // face the nose / bow
       P.pitch = 0;
       P.avatar.visible = P.thirdPerson;
+      P.chuteOpen = false;                          // cut away any canopy
+      P.chute.visible = false;
     };
 
     P.leaveToWorld = function (worldPos, inheritVel) {

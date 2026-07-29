@@ -262,7 +262,7 @@
     F.cabinet(L, 3.4, 0, 3.4, 1.4, 0.6, 0.9, MAT.walnut);
     F.cabinet(L, -3.4, 0, 3.4, 1.4, 0.6, 0.9, MAT.walnut);
     F.screen(L, 0, 1.4, 5.2, 1.8, 1.0, 0,
-      F.screenTexture([' ', '  MASTER STATEROOM'], '#0a0f18', '#e8c983', 320, 180));
+      F.screenTexture([' ', '  MASTER STATEROOM'], '#0a0f18', '#e8c983', 320, 180)).scale.x = -1;
     F.box(L, 8.6, 2.3, 0.12, wallMat, 0, 1.15, -1.0);            // bulkhead (doorway at centre)
     F.plant(L, 3.6, 0, 0.2, 0.9);
     // twin guest cabins aft
@@ -307,8 +307,9 @@
     // helm console
     F.box(U, 4.6, 0.86, 0.8, F.M(0x2a3038), 0, 0.43, 6.4);
     F.instrumentPanel(U, 0, 0.80, 6.10, 4.2, 0.6, 0).rotation.x = -0.42;
-    F.screen(U, -1.6, 1.02, 6.16, 1.4, 0.7, 0,
-      F.screenTexture(['CHART  ·  N 24° 12.4', 'DEPTH  42 m', 'HDG    ---', 'SOG    ---'], '#04121a', '#7fe3b0', 320, 200)).rotation.x = -0.35;
+    var chart = F.screen(U, -1.6, 1.02, 6.16, 1.4, 0.7, 0,
+      F.screenTexture(['CHART  ·  N 24° 12.4', 'DEPTH  42 m', 'HDG    ---', 'SOG    ---'], '#04121a', '#7fe3b0', 320, 200));
+    chart.rotation.x = -0.35; chart.scale.x = -1;      // read from the helm seat
     var wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 20), MAT.walnut);
     wheel.position.set(0, 0.92, 5.75);
     wheel.rotation.x = 1.15;

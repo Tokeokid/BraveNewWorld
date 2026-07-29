@@ -168,8 +168,9 @@
       wl.rotation.z = sign * -0.18;
       wl.castShadow = true;
       g.add(wl);
-      var wlTip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.5, 1.6), accent);
-      wlTip.position.set(sign * 11.6, CY + 1.6, -6.1);
+      var wlTip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.45, 1.5), accent);
+      wlTip.position.set(sign * 11.4 + Math.sin(sign * -0.18) * 1.0, CY + 1.55, -6.1);
+      wlTip.rotation.z = sign * -0.18;
       g.add(wlTip);
     }
     wing(1); wing(-1);

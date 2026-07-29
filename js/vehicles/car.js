@@ -159,8 +159,9 @@
     F.box(g, S.wid * 0.86, 0.04, S.roofLen + 0.8, F.M(0x1c1e22), 0, floorY, S.roofZ);
     F.box(g, S.wid * 0.82, 0.3, 0.36, F.M(0x24272c), 0, floorY + 0.42, S.roofZ + S.roofLen / 2 + 0.12);
     F.instrumentPanel(g, 0.36, floorY + 0.46, S.roofZ + S.roofLen / 2 + 0.05, 0.42, 0.2, 0).rotation.x = -0.4;
-    F.screen(g, -0.06, floorY + 0.5, S.roofZ + S.roofLen / 2 + 0.02, 0.34, 0.22, 0,
-      F.screenTexture(['NAV', 'Port Aurelia 41 km'], '#08131e', '#8fd8ff', 220, 140)).rotation.x = -0.35;
+    var nav = F.screen(g, -0.06, floorY + 0.5, S.roofZ + S.roofLen / 2 + 0.02, 0.34, 0.22, 0,
+      F.screenTexture(['NAV', 'Port Aurelia 41 km'], '#08131e', '#8fd8ff', 220, 140));
+    nav.rotation.x = -0.35; nav.scale.x = -1;
 
     // steering wheel + column
     var wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 18), F.M(0x14161a));

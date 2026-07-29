@@ -258,8 +258,9 @@
       // driving desk
       F.box(g, 2.6, 0.75, 0.6, F.M(0x2b3038), 0, 0.85, halfLen - 0.9);
       F.instrumentPanel(g, 0, 1.28, halfLen - 1.2, 2.4, 0.5, 0).rotation.x = -0.4;
-      F.screen(g, -0.85, 1.05, halfLen - 1.22, 0.7, 0.4, 0,
-        F.screenTexture(['LINE  AURELIAN LOOP', 'NEXT  ---', 'ATP   ACTIVE'], '#04121a', '#7fe3b0', 300, 180)).rotation.x = -0.4;
+      var driverScreen = F.screen(g, -0.85, 1.05, halfLen - 1.22, 0.7, 0.4, 0,
+        F.screenTexture(['LINE  AURELIAN LOOP', 'NEXT  ---', 'ATP   ACTIVE'], '#04121a', '#7fe3b0', 300, 180));
+      driverScreen.rotation.x = -0.4; driverScreen.scale.x = -1;
       // throttle + brake handles
       var thr = F.cyl(g, 0.035, 0.04, 0.32, 8, F.M(0x1b1e22), 0.5, 1.0, halfLen - 1.5);
       thr.rotation.x = -0.35;
@@ -575,6 +576,12 @@
       F.door(g, 0.5, 0, -8.2, 0.9, 2.0, 0, MAT.walnutLight);
       I.addWall(-HW, -8.26, -0.95, -8.14, 0, CEIL);
       I.addWall(0.95, -8.26, HW, -8.14, 0, CEIL);
+
+      // glazed saloon door in the car's rear end, seen from the platform
+      F.box(g, 1.25, 2.25, 0.06, F.M(0x8a6a45), 0, 1.12, -halfLen - 0.05);
+      F.box(g, 0.95, 1.75, 0.03, F.M(0x9fd0ea, { opacity: 0.3, depthWrite: false }),
+        0, 1.22, -halfLen - 0.09);
+      F.box(g, 1.5, 0.16, 0.1, F.M(LIVERY_TRIM), 0, 2.34, -halfLen - 0.05);
 
       // ---- open observation platform ----
       var plat = new THREE.Group();

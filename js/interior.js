@@ -416,6 +416,9 @@
     var c = document.createElement('canvas');
     c.width = 512; c.height = 256;
     var g = c.getContext('2d');
+    // Panels face the nose (+Z) while the pilot sits behind looking forward,
+    // so the crew always sees the back face — draw mirrored to compensate.
+    g.translate(512, 0); g.scale(-1, 1);
     g.fillStyle = '#12161c'; g.fillRect(0, 0, 512, 256);
     function dial(cx, cy, r, col) {
       g.beginPath(); g.arc(cx, cy, r, 0, 6.283); g.fillStyle = '#05080c'; g.fill();
