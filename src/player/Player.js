@@ -482,6 +482,14 @@ export class Player {
   }
 
   _updateParachute(dt, input, allowMove) {
+    // A and D steer the canopy by pulling a riser, so they *turn* rather than
+    // strafe. Steering a parachute with the mouse alone would be a strange way
+    // to fly one, and the keys otherwise did almost nothing under canopy.
+    if (allowMove) {
+      const steer = input.axis('left', 'right');
+      if (steer !== 0) this.yaw -= steer * 0.95 * dt;
+    }
+
     const wish = allowMove ? this._wishDirection(input, this._wish) : this._wish.set(0, 0, 0);
     const descentRate = 5.4;
     const glideSpeed = 11.5;

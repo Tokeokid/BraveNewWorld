@@ -145,6 +145,14 @@ export class Vehicle {
       id: spec.id,
       label: spec.label,
       key: spec.key || 'E',
+      /**
+       * Which input action fires this interaction. Defaults to the generic
+       * "interact" (E). Without it every interaction fired on E regardless of
+       * the key it advertised — so pressing E to leave the flight deck also
+       * triggered the autopilot toggle sitting next to it, silently switching
+       * the autopilot off at the exact moment the player was relying on it.
+       */
+      inputAction: spec.inputAction || 'interact',
       local: new Vector3(spec.local.x, spec.local.y, spec.local.z),
       radius: spec.radius ?? 2.6,
       action: spec.action,

@@ -18,6 +18,7 @@ import { WorldColliders } from '../platform/WorldColliders.js';
 import { Player, PlayerState } from '../player/Player.js';
 import { CameraRig, CameraMode } from '../player/CameraRig.js';
 import { PlayerAvatar } from '../player/PlayerAvatar.js';
+import { DebugView } from './DebugView.js';
 
 import { VehicleManager } from '../vehicles/VehicleManager.js';
 import { AudioSystem } from '../systems/Audio.js';
@@ -118,6 +119,7 @@ export class Game {
     this.cameraRig.setBaseFov(this.save.settings.fov);
 
     this.avatar = new PlayerAvatar(this.engine.scene);
+    this.debugView = new DebugView(this.engine.scene);
     this.vehicles = new VehicleManager(this);
     /**
      * Which vehicle camera is selected: -1 is the cockpit, 0+ index into the
@@ -507,8 +509,10 @@ export class Game {
     if (this._saveTimer < 4) return;
     this._saveTimer = 0;
     const p = this.player.worldPosition;
+    const aboard = this.vehicles.currentVehicle(this.player);
     this.save.patchSession({
       playerPosition: { x: p.x, y: p.y, z: p.z, yaw: this.player.getWorldYaw() },
+      lastVehicle: aboard ? aboard.id : this.save.session.lastVehicle,
     });
   }
 
@@ -549,6 +553,8 @@ export class Game {
       objects: this.engine.scene.children.length,
     });
 
+    this.debugView.setEnabled(this.save.settings.debug);
+    this.debugView.update(this);
     this.hud.setDebug(this.save.settings.debug, this.buildDebugRows(surface));
     this.hud.setCrosshairVisible(this.state === GameState.PLAYING && this.cameraRig.mode === CameraMode.FIRST);
 
@@ -663,6 +669,11 @@ export class Game {
       ['agl', `${p.getAltitudeAboveGround().toFixed(1)} m`],
       ['chunks', `${this.terrain.stats.cells} (+${this.terrain.stats.queued})`],
       ['colliders', String(this.colliders.count)],
+      ['boxes near', String(this.debugView.stats.worldBoxes)],
+      ['interior boxes', String(this.debugView.stats.interiorBoxes)],
+      ['vehicles', String(this.vehicles.vehicles.length)],
+      ['operating', p.operating ? p.operating.id : 'none'],
+      ['train', this.train ? `${(this.train.speed * 3.6).toFixed(0)} km/h · ${this.train.statusText()}` : 'n/a'],
       ['fps', String(this.fps)],
     ];
     return rows;

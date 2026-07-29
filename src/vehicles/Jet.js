@@ -441,9 +441,10 @@ export class Jet extends Vehicle {
       id: 'autopilot',
       label: (vehicle) => (vehicle.autopilot ? 'Disengage autopilot' : 'Engage autopilot'),
       key: 'P',
+      inputAction: 'autopilot',
       local: { x: 0, y: FLOOR_Y, z: -11.6 },
       radius: 2.6,
-      priority: 5,
+      priority: 1,
       fromInside: true,
       available: (vehicle, player) => vehicle.operator === player && !vehicle.onGround,
       action: (vehicle) => vehicle.toggleAutopilot(),
@@ -800,26 +801,49 @@ export class Jet extends Vehicle {
 
     if (this.velocity.y < 0) this.velocity.y = 0;
 
-    // Level out on the wheels and stop it rolling over.
-    this.root.rotation.x = damp(this.root.rotation.x, 0.02, 4, dt);
+    const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+
+    // Attitude on the wheels.
+    //
+    // Below rotation speed the aircraft sits level on its gear. Above it the
+    // pilot's pitch input is left alone so the nose can actually be raised —
+    // damping it to level regardless was why the aircraft would accelerate
+    // past flying speed and simply keep rolling, with no way to unstick it.
+    if (horizontalSpeed < SPEC.rotateSpeed * 0.55) {
+      this.root.rotation.x = damp(this.root.rotation.x, 0.02, 4, dt);
+    } else {
+      this.root.rotation.x = clamp(this.root.rotation.x, -0.03, 0.3);
+    }
     this.root.rotation.z = damp(this.root.rotation.z, 0, 6, dt);
 
-    // Rolling resistance and wheel braking, plus nosewheel steering.
-    const rolling = this.braking ? 0.9 : 0.12;
-    const horizontal = Math.hypot(this.velocity.x, this.velocity.z);
-    if (horizontal > 0.01) {
-      const decel = clamp(rolling * dt * 4, 0, 1);
-      this.velocity.x -= this.velocity.x * decel;
-      this.velocity.z -= this.velocity.z * decel;
+    // Rolling resistance and wheel braking.
+    //
+    // These are absolute decelerations, not a fraction of speed per second.
+    // Expressed proportionally, even a modest-looking coefficient capped the
+    // ground roll at the speed where it balanced thrust — the aircraft would
+    // accelerate to 22 knots and sit there, never reaching rotation speed.
+    const decelRate = this.braking ? 4.5 : 0.28;
+    if (horizontalSpeed > 0.01) {
+      const drop = Math.min(horizontalSpeed, decelRate * dt);
+      const scale = (horizontalSpeed - drop) / horizontalSpeed;
+      this.velocity.x *= scale;
+      this.velocity.z *= scale;
     }
-    if (horizontal < 60 && this.operator) {
-      this.root.rotation.y += this.yawInput * 0.5 * clamp(horizontal / 25, 0, 1) * dt;
+    if (horizontalSpeed < 60 && this.operator) {
+      this.root.rotation.y += this.yawInput * 0.5 * clamp(horizontalSpeed / 25, 0, 1) * dt;
     }
 
-    // Keep the velocity aligned with the runway while rolling.
-    const speed = Math.hypot(this.velocity.x, this.velocity.z);
-    this.velocity.x = this._forward.x * speed;
-    this.velocity.z = this._forward.z * speed;
+    // Keep the ground track aligned with the nose. The forward vector tilts up
+    // as the nose is raised, so only its horizontal part is used — otherwise
+    // rotating would quietly scrub off the speed needed to fly.
+    const noseX = this._forward.x;
+    const noseZ = this._forward.z;
+    const noseLength = Math.hypot(noseX, noseZ);
+    if (noseLength > 1e-4) {
+      const speed = Math.hypot(this.velocity.x, this.velocity.z);
+      this.velocity.x = (noseX / noseLength) * speed;
+      this.velocity.z = (noseZ / noseLength) * speed;
+    }
   }
 
   exitOffsets() {

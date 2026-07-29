@@ -109,18 +109,30 @@ export class VehicleManager {
 
     if (!candidates.length) return;
     candidates.sort((a, b) => b.spec.priority - a.spec.priority || a.distance - b.distance);
-    const best = candidates[0];
 
+    // The prompt shows the best interaction bound to the generic E key, so it
+    // always answers "what does E do here?". Interactions on their own keys
+    // (P for autopilot, and so on) stay available but do not hijack it.
+    const promptable = candidates.find((c) => c.spec.inputAction === 'interact') || candidates[0];
     this.currentPrompt = {
-      key: best.spec.key,
-      label: typeof best.spec.label === 'function' ? best.spec.label(best.vehicle, player) : best.spec.label,
-      vehicle: best.vehicle,
-      spec: best.spec,
+      key: promptable.spec.key,
+      label:
+        typeof promptable.spec.label === 'function'
+          ? promptable.spec.label(promptable.vehicle, player)
+          : promptable.spec.label,
+      vehicle: promptable.vehicle,
+      spec: promptable.spec,
     };
 
-    if (game.input.consumePress('interact')) {
-      best.spec.action(best.vehicle, player, game);
-      bus.emit('interaction', { id: best.spec.id, vehicle: best.vehicle.id });
+    // Fire at most one interaction per input action, highest priority first.
+    const fired = new Set();
+    for (const candidate of candidates) {
+      const action = candidate.spec.inputAction;
+      if (fired.has(action)) continue;
+      if (!game.input.consumePress(action)) continue;
+      fired.add(action);
+      candidate.spec.action(candidate.vehicle, player, game);
+      bus.emit('interaction', { id: candidate.spec.id, vehicle: candidate.vehicle.id });
     }
   }
 
