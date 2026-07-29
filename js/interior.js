@@ -330,11 +330,7 @@
     shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - rr);
     shape.lineTo(-w / 2, -h / 2 + rr);
     shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + rr, -h / 2);
-    var geo = new THREE.ShapeGeometry(shape);
-    var m = mesh(geo, MAT.glass, x, y, z, parent, ry);
-    var ring = mesh(new THREE.RingGeometry(0, 0, 4), MAT.cream, 0, 0, 0, null);
-    ring.geometry.dispose();
-    return m;
+    return mesh(new THREE.ShapeGeometry(shape), MAT.glass, x, y, z, parent, ry);
   };
 
   Furn.rug = function (parent, x, y, z, w, d, material) {

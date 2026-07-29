@@ -149,10 +149,13 @@
         if (b2 - a < 0.02) continue;
         F.box(g, 0.1, winH, b2 - a, wallMat, s * HW, winY, (a + b2) / 2);
       }
-      // glazing
+      // glazing, inside and out (the outer pane is what reads as a window
+      // when you are stood on the platform)
       stations.forEach(function (z) {
         F.window(g, s * (HW - 0.03), winY, z, winW, winH, s > 0 ? -Math.PI / 2 : Math.PI / 2,
           F.M(0x9fd0ea, { opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
+        F.box(g, 0.04, winH + 0.16, winW + 0.16, F.M(0x101a24), s * 1.662, winY, z);
+        F.box(g, 0.03, winH, winW, F.M(0x24404f, { opacity: 0.55 }), s * 1.675, winY, z);
       });
     }
     return stations;

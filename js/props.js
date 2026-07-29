@@ -86,7 +86,53 @@
   /* ------------------------------------------------------------------ *
    *  Vegetation & rocks
    * ------------------------------------------------------------------ */
+  /* Keep vegetation off the runway, out of the streets and clear of the
+   * railway. A coarse spatial hash of the rail centreline keeps it cheap. */
+  var railCells = null;
+  var RAIL_CELL = 32;
+  function buildRailHash() {
+    railCells = {};
+    var s = BNW.Railway && BNW.Railway.samples;
+    if (!s) return;
+    for (var i = 0; i < s.length; i++) {
+      var p = s[i].p;
+      var key = Math.floor(p.x / RAIL_CELL) + ',' + Math.floor(p.z / RAIL_CELL);
+      (railCells[key] || (railCells[key] = [])).push(p);
+    }
+  }
+  function nearRailway(x, z, dist) {
+    if (!railCells) return false;
+    var cx = Math.floor(x / RAIL_CELL), cz = Math.floor(z / RAIL_CELL);
+    var d2 = dist * dist;
+    for (var ox = -1; ox <= 1; ox++) {
+      for (var oz = -1; oz <= 1; oz++) {
+        var cell = railCells[(cx + ox) + ',' + (cz + oz)];
+        if (!cell) continue;
+        for (var i = 0; i < cell.length; i++) {
+          var dx = cell[i].x - x, dz = cell[i].z - z;
+          if (dx * dx + dz * dz < d2) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  var KEEP_CLEAR = [
+    { x: 700, z: 400, r: 560 },     // Meridian Airfield
+    { x: -1150, z: 1150, r: 520 },  // Port Aurelia
+    { x: 250, z: 1250, r: 70 }      // the ranch yard itself
+  ];
+  function inKeepClear(x, z) {
+    for (var i = 0; i < KEEP_CLEAR.length; i++) {
+      var k = KEEP_CLEAR[i];
+      var dx = x - k.x, dz = z - k.z;
+      if (dx * dx + dz * dz < k.r * k.r) return true;
+    }
+    return false;
+  }
+
   function scatterNature(budget) {
+    buildRailHash();
     var pines = [], pineTrunks = [], broad = [], broadTrunks = [];
     var palms = [], palmTops = [], cacti = [], cactiArms = [];
     var rocks = [], boulders = [], bushes = [], grassT = [];
@@ -97,6 +143,7 @@
       var z = rnd(-W.HALF + 40, W.HALF - 40);
       var h = W.heightAt(x, z);
       if (h < 0.6) continue;
+      if (inKeepClear(x, z) || nearRailway(x, z, 18)) continue;
       var slope = W.slopeAt(x, z);
       if (slope > 1.5) continue;
       var b = W.biomeAt(x, z);

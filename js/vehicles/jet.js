@@ -117,25 +117,24 @@
 
     // cockpit glazing — visible from both sides, since the flight deck looks
     // straight out through it
-    var wsMat = F.M(0x2a3a4a, { opacity: 0.30, side: THREE.DoubleSide });
+    var wsMat = F.M(0x2a3a4a, { opacity: 0.28, side: THREE.DoubleSide });
     for (var w = -1; w <= 1; w++) {
       var ang = w * 0.62;
-      var ws = new THREE.Mesh(new THREE.PlaneGeometry(w === 0 ? 1.15 : 0.8, 0.78), wsMat);
-      ws.position.set(Math.sin(ang) * 1.05, CY + 0.42, 11.15 + Math.cos(ang) * 0.28 - 0.28);
-      ws.rotation.set(-0.30, ang, 0);
+      var ws = new THREE.Mesh(new THREE.PlaneGeometry(w === 0 ? 1.2 : 0.85, 0.92), wsMat);
+      ws.position.set(Math.sin(ang) * 1.02, CY + 0.24, 11.12 + Math.cos(ang) * 0.24 - 0.24);
+      ws.rotation.set(-0.26, ang, 0);
       g.add(ws);
-      // frame post
       if (w !== 0) {
-        var post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.86, 0.07), F.M(0xd8dce1));
-        post.position.set(Math.sin(w * 0.31) * 1.32, CY + 0.42, 11.02);
-        post.rotation.set(-0.30, 0, 0);
+        var post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.98, 0.06), F.M(0xd8dce1));
+        post.position.set(w * 0.62, CY + 0.24, 11.10);
+        post.rotation.set(-0.26, 0, 0);
         g.add(post);
       }
     }
-    // the nose you look out over
+    // the nose you look out over — it has to fall away from the flight deck
     var noseDeck = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.6), F.M(0xe6e9ee, { side: THREE.DoubleSide }));
-    noseDeck.rotation.x = -Math.PI / 2 + 0.34;
-    noseDeck.position.set(0, CY + 0.02, 12.1);
+    noseDeck.rotation.x = -Math.PI / 2 - 0.21;
+    noseDeck.position.set(0, CY - 0.30, 12.2);
     g.add(noseDeck);
 
     var sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.42), wsMat);
@@ -593,7 +592,9 @@
         var altErr = (wp.y - p.y);
         var targetPitch = THREE.MathUtils.clamp(altErr * 0.0016, -0.14, 0.16);
         var curPitch = Math.asin(THREE.MathUtils.clamp(fwd.y, -1, 1));
-        pitchCmd = THREE.MathUtils.clamp((targetPitch - curPitch) * 2.2, -1, 1) * dt * 22;
+        // a nose-up correction is a negative pitch command (same sense as
+        // pulling back on the stick)
+        pitchCmd = -THREE.MathUtils.clamp((targetPitch - curPitch) * 2.2, -1, 1) * dt * 22;
 
         // hold about 230 m/s
         jet.throttle += THREE.MathUtils.clamp((235 - speed) * 0.02, -1, 1) * dt * 0.6;
@@ -699,15 +700,24 @@
       p.addScaledVector(jet.velocity, dt);
       if (p.y > 4200) { p.y = 4200; if (jet.velocity.y > 0) jet.velocity.y = 0; }
 
-      // keep her over the map
+      // keep her over the map: a gentle nudge back long before the edge,
+      // then a soft stop that never traps her in a corner
+      var soft = W.HALF - 420;
+      if (Math.abs(p.x) > soft || Math.abs(p.z) > soft) {
+        var toCentre = Math.atan2(-p.x, -p.z);
+        var hdgNow = Math.atan2(fwd.x, fwd.z);
+        var dh2 = ((toCentre - hdgNow + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        tmpQ.setFromAxisAngle(WORLD_UP, THREE.MathUtils.clamp(dh2, -1, 1) * dt * 0.5);
+        jet.root.quaternion.premultiply(tmpQ);
+      }
       var lim = W.HALF - 120;
       if (Math.abs(p.x) > lim) {
         p.x = THREE.MathUtils.clamp(p.x, -lim, lim);
-        if (p.x * jet.velocity.x > 0) jet.velocity.x *= -0.4;
+        if (p.x * jet.velocity.x > 0) jet.velocity.x = 0;
       }
       if (Math.abs(p.z) > lim) {
         p.z = THREE.MathUtils.clamp(p.z, -lim, lim);
-        if (p.z * jet.velocity.z > 0) jet.velocity.z *= -0.4;
+        if (p.z * jet.velocity.z > 0) jet.velocity.z = 0;
       }
 
       // ---- animation ----------------------------------------------------

@@ -168,11 +168,12 @@
       F.box(g, 0.06, 0.3, 3.4, F.M(0xd8d2c6), s * 1.32, 1.4, 0.5);
     }
 
-    // cockpit
-    F.box(g, 2.2, 0.5, 0.4, MAT.black, 0, 1.1, 3.05);
-    F.instrumentPanel(g, 0, 0.86, 3.0, 2.0, 0.55, 0);
-    F.box(g, 0.5, 0.3, 0.45, MAT.black, 0, 0.4, 2.6);
-    F.instrumentPanel(g, 0, 0.58, 2.6, 0.44, 0.4, 0).rotation.x = -Math.PI / 2.4;
+    // cockpit — panel tops out below the pilot's eye line (1.10) so the
+    // view forward through the nose glass is clear
+    F.box(g, 2.2, 0.16, 0.42, MAT.black, 0, 0.98, 3.05);
+    F.instrumentPanel(g, 0, 0.72, 3.02, 2.0, 0.5, 0).rotation.x = -0.28;
+    F.box(g, 0.5, 0.28, 0.45, MAT.black, 0, 0.36, 2.6);
+    F.instrumentPanel(g, 0, 0.51, 2.6, 0.44, 0.4, 0).rotation.x = -Math.PI / 2.4;
     for (var c = -1; c <= 1; c += 2) {
       // cyclic + collective
       var cyc = F.cyl(g, 0.03, 0.035, 0.5, 8, MAT.black, c * 0.42, 0.35, 2.15);
@@ -183,8 +184,8 @@
       F.chair(g, c * 0.44, 0, 2.2, 0, { width: 0.6, depth: 0.56, material: F.M(0x2f3b4a) });
       F.box(g, 0.2, 0.06, 0.3, MAT.metalDark, c * 0.42, 0.05, 2.75);
     }
-    I.addSeat('pilot', 0.44, 0, 2.2, 0, 'Take the pilot\'s seat', { pilot: true });
-    I.addSeat('copilot', -0.44, 0, 2.2, 0, 'Sit up front', { pilot: true });
+    I.addSeat('pilot', 0.44, 0, 2.05, 0, 'Take the pilot\'s seat', { pilot: true, eye: 1.10 });
+    I.addSeat('copilot', -0.44, 0, 2.05, 0, 'Sit up front', { pilot: true, eye: 1.10 });
 
     // club four in the back
     F.chair(g, 0.5, 0, 1.0, Math.PI, { width: 0.6, depth: 0.55, material: MAT.leather });
@@ -318,8 +319,8 @@
       p.addScaledVector(heli.velocity, dt);
       if (p.y > 3600) { p.y = 3600; if (heli.velocity.y > 0) heli.velocity.y = 0; }
       var lim = W.HALF - 120;
-      if (Math.abs(p.x) > lim) { p.x = THREE.MathUtils.clamp(p.x, -lim, lim); heli.velocity.x *= -0.3; }
-      if (Math.abs(p.z) > lim) { p.z = THREE.MathUtils.clamp(p.z, -lim, lim); heli.velocity.z *= -0.3; }
+      if (Math.abs(p.x) > lim) { p.x = THREE.MathUtils.clamp(p.x, -lim, lim); if (p.x * heli.velocity.x > 0) heli.velocity.x = 0; }
+      if (Math.abs(p.z) > lim) { p.z = THREE.MathUtils.clamp(p.z, -lim, lim); if (p.z * heli.velocity.z > 0) heli.velocity.z = 0; }
 
       // animation
       var spin = dt * heli.rpm * 34;
