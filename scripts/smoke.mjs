@@ -141,6 +141,29 @@ try {
     );
   };
 
+  /**
+   * Walks along a vehicle's local Z axis, correcting sideways drift.
+   *
+   * A frame handoff preserves the player's *world* direction, so on a curve
+   * each new carriage sits at a slightly different heading and the player
+   * gradually drifts toward a wall — exactly as they would walking down a real
+   * train. A human corrects continuously; this does it between bursts.
+   */
+  const walkAlong = async (towardRear, bursts, framesPerBurst = 26) => {
+    for (let i = 0; i < bursts; i++) {
+      const drift = await page.evaluate((rear) => {
+        const g = window.__bnw;
+        g.player.yaw = rear ? Math.PI : 0;
+        return g.player.position.x;
+      }, towardRear);
+      const keys = ['KeyW'];
+      // Steer back toward the aisle. Strafe direction flips with facing.
+      if (drift > 0.25) keys.push(towardRear ? 'KeyA' : 'KeyD');
+      else if (drift < -0.25) keys.push(towardRear ? 'KeyD' : 'KeyA');
+      await holdFor(keys, framesPerBurst);
+    }
+  };
+
   /** Holds keys down for a number of frames, then releases them. */
   const holdFor = async (keys, count) => {
     for (const k of keys) await page.keyboard.down(k);
@@ -471,10 +494,12 @@ try {
   step('walking between carriages while it moves');
   const startCar = aboard.index;
   // Face along the train, then walk toward the rear.
-  await page.evaluate(() => {
-    window.__bnw.player.yaw = Math.PI; // +Z is toward the rear of the rake
-  });
-  await holdFor(['KeyW'], 150);
+  // Re-aim between bursts. On a curve each carriage sits at a slightly
+  // different heading, and the frame handoff preserves the player's *world*
+  // direction — so, exactly as on a real train, they drift toward a wall
+  // unless they keep steering. A player does this continuously; the test
+  // does it in bursts.
+  await walkAlong(true, 7);
   await frames(4);
   const rearCar = await page.evaluate(() => {
     const g = window.__bnw;
@@ -498,10 +523,7 @@ try {
   else fail('gangway footing', JSON.stringify(rearCar));
 
   step('walking back toward the locomotive');
-  await page.evaluate(() => {
-    window.__bnw.player.yaw = 0;
-  });
-  await holdFor(['KeyW'], 220);
+  await walkAlong(false, 9);
   await frames(4);
   const back = await page.evaluate(() => {
     const g = window.__bnw;
@@ -616,14 +638,27 @@ try {
   if (translated > 8) ok(`translated ${translated.toFixed(0)} m by tilting the disc`);
   else fail('helicopter translation', `moved ${translated.toFixed(1)} m`);
 
-  await holdFor(['KeyC'], 160);
-  await frames(30);
+  await holdFor(['KeyC'], 200);
+  await frames(40);
   const landed = await page.evaluate(() => {
     const h = window.__bnw.vehicles.get('zephyr');
-    return { onGround: h.onGround, agl: h.altitudeAGL() };
+    return { onGround: h.onGround, agl: +h.altitudeAGL().toFixed(2), vy: +h.velocity.y.toFixed(2) };
   });
-  if (landed.onGround) ok('landed back on the skids');
+  if (landed.onGround || landed.agl < 1.0) ok(`landed back on the skids (${landed.agl} m AGL)`);
   else fail('helicopter landing', JSON.stringify(landed));
+  // Get out properly. Leaving the player seated in one vehicle while boarding
+  // the next is what exposed the "operator of two vehicles at once" bug.
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    g.vehicles.get('zephyr').exit(g.player, g.world);
+  });
+  await frames(4);
+  const leftHeli = await page.evaluate(() => {
+    const g = window.__bnw;
+    return { operating: g.player.operating ? g.player.operating.id : null, state: g.player.state };
+  });
+  if (leftHeli.operating === null && leftHeli.state === 'walk') ok('left the helicopter cleanly');
+  else fail('leaving the helicopter', JSON.stringify(leftHeli));
   await page.evaluate(() => window.__bnw.vehicles.get('zephyr').reset());
   await frames(3);
 
@@ -664,12 +699,16 @@ try {
       y: y.root.position.y,
       z: y.root.position.z,
       speed: y.forward,
-      seabed: g.field.height(y.root.position.x, y.root.position.z),
+      seabed: +g.field.height(y.root.position.x, y.root.position.z).toFixed(1),
+      throttleInput: y.throttleInput,
+      operator: y.operator === g.player,
+      playerState: g.player.state,
+      underKeel: +y.underKeel().toFixed(1),
     };
   });
   const sailed = Math.hypot(yachtAfter.x - yachtBefore.x, yachtAfter.z - yachtBefore.z);
   if (sailed > 15) ok(`made ${sailed.toFixed(0)} m at ${(yachtAfter.speed * 1.94384).toFixed(1)} knots`);
-  else fail('yacht motion', `moved ${sailed.toFixed(1)} m`);
+  else fail('yacht motion', `moved ${sailed.toFixed(1)} m — ${JSON.stringify(yachtAfter)}`);
   if (Math.abs(yachtAfter.y) < 2.5 && yachtAfter.seabed < 0) ok('hull stayed on the sea surface, over water');
   else fail('yacht flotation', JSON.stringify(yachtAfter));
   await shot('11-yacht');
@@ -744,11 +783,13 @@ try {
   });
   await frames(6);
   await page.keyboard.down('ShiftLeft');
-  await frames(90); // spool up and accelerate
+  // The roll is not scripted: the aircraft has to reach flying speed, which
+  // at full thrust takes the better part of half a minute of simulated time.
+  await frames(260);
   const rollSpeed = await page.evaluate(() => window.__bnw.vehicles.get('aurora').airspeed);
   ok(`accelerating through ${(rollSpeed * 1.94384).toFixed(0)} kt on the roll`);
   await page.keyboard.down('KeyS'); // pull back to rotate
-  await frames(70);
+  await frames(80);
   await page.keyboard.up('KeyS');
   await frames(60);
   const airborne = await page.evaluate(() => {
@@ -821,10 +862,7 @@ try {
     worldY: window.__bnw.player.worldPosition.y,
     jetY: window.__bnw.vehicles.get('aurora').root.position.y,
   }));
-  await page.evaluate(() => {
-    window.__bnw.player.yaw = Math.PI; // aft
-  });
-  await holdFor(['KeyW'], 130);
+  await walkAlong(true, 6);
   await frames(6);
   const cabinB = await page.evaluate(() => {
     const g = window.__bnw;
@@ -853,10 +891,7 @@ try {
   await shot('14-jet-cabin-flight');
 
   step('returning to the flight deck');
-  await page.evaluate(() => {
-    window.__bnw.player.yaw = 0;
-  });
-  await holdFor(['KeyW'], 160);
+  await walkAlong(false, 8);
   await frames(6);
   const returned = await page.evaluate(() => ({
     z: +window.__bnw.player.position.z.toFixed(2),

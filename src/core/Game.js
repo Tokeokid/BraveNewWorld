@@ -17,6 +17,7 @@ import { dominantBiomeName } from '../world/Biomes.js';
 import { WorldColliders } from '../platform/WorldColliders.js';
 import { Player, PlayerState } from '../player/Player.js';
 import { CameraRig, CameraMode } from '../player/CameraRig.js';
+import { PlayerAvatar } from '../player/PlayerAvatar.js';
 
 import { VehicleManager } from '../vehicles/VehicleManager.js';
 import { AudioSystem } from '../systems/Audio.js';
@@ -116,6 +117,7 @@ export class Game {
     this.cameraRig = new CameraRig(this.engine.camera, this.world);
     this.cameraRig.setBaseFov(this.save.settings.fov);
 
+    this.avatar = new PlayerAvatar(this.engine.scene);
     this.vehicles = new VehicleManager(this);
     /**
      * Which vehicle camera is selected: -1 is the cockpit, 0+ index into the
@@ -433,7 +435,11 @@ export class Game {
     // 3. Camera.
     this.updateCamera(dt);
 
-    // 4. Environment and streaming follow the camera, not the player, so a
+    // 4. The visible body. Drawn in third person, and always while skydiving
+    //    so the canopy can be seen from the first-person view too.
+    this.avatar.update(dt, player, this.cameraRig.mode === CameraMode.THIRD && player.state !== PlayerState.SEATED);
+
+    // 5. Environment and streaming follow the camera, not the player, so a
     //    long third-person boom never streams from the wrong place.
     const view = this.engine.camera.position;
     const underwater = this.cameraRig.isUnderwater(this.water);

@@ -772,7 +772,11 @@ export class Jet extends Vehicle {
     const restY = ground + wheelHeight;
 
     if (this.root.position.y > restY + 0.15) {
-      if (this.onGround && this.velocity.y > 0.4) {
+      // Clear the flag on climb rate *or* on plain height. Requiring a
+      // positive vertical speed alone left the aircraft flagged as on the
+      // ground after any instantaneous reposition, which in turn refused to
+      // let the autopilot engage at 1400 m.
+      if (this.onGround && (this.velocity.y > 0.4 || this.root.position.y > restY + 1.5)) {
         this.onGround = false;
         bus.emit('jet:airborne', {});
         bus.emit('toast', { message: 'Airborne — G to raise the gear', tone: 'good' });

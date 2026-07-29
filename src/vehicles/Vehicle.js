@@ -21,6 +21,18 @@ import { clamp, damp } from '../core/MathUtils.js';
  * the train and the yacht's saloon all get it for free and identically.
  */
 
+/**
+ * Drops a player's control of any vehicle other than `keep`.
+ *
+ * Lives here rather than on the manager so that `enter` can guarantee the
+ * invariant "a player operates at most one vehicle" no matter who calls it —
+ * including scripted boarding that bypasses the interaction system.
+ */
+export function releaseControlOf(player, keep = null) {
+  const current = player.operating;
+  if (current && current !== keep) current.releaseControl(player);
+}
+
 export const VehicleState = {
   PARKED: 'parked',
   ACTIVE: 'active',
@@ -206,6 +218,14 @@ export class Vehicle {
     const seat = seatId ? this.getSeat(seatId) : this.pilotSeat;
     if (!seat) return false;
 
+    // Release whatever this player was operating before.
+    //
+    // Without this a player who boards a second vehicle without formally
+    // getting out of the first remains the operator of both, and every control
+    // input goes to whichever the manager happens to find first — so the
+    // vehicle they are actually sitting in silently ignores them.
+    releaseControlOf(player, this);
+
     this.frame.sync();
     player.eyeHeight = seat.eyeHeight;
     player.sitIn(this, seat, this.frame);
@@ -215,11 +235,22 @@ export class Vehicle {
     if (seat.role === 'pilot') {
       this.operator = player;
       this.operatorSeat = seat;
+      player.operating = this;
       if (this.state === VehicleState.PARKED) this.state = VehicleState.ACTIVE;
       this.onTakeControl(player);
     }
     this.onEnter(player, seat);
     return true;
+  }
+
+  /** Gives up control without moving the player. */
+  releaseControl(player) {
+    if (this.operator !== player) return;
+    this.operator = null;
+    this.operatorSeat = null;
+    if (player.operating === this) player.operating = null;
+    if (this.state === VehicleState.ACTIVE) this.state = VehicleState.PARKED;
+    this.onReleaseControl(player);
   }
 
   /** Leaves the seat but stays aboard, walking in the vehicle's local space. */
@@ -228,11 +259,7 @@ export class Vehicle {
     const target = (seat && seat.standLocal) || this.standPoints[0];
     if (!target) return false;
 
-    if (this.operator === player) {
-      this.operator = null;
-      this.operatorSeat = null;
-      this.onReleaseControl(player);
-    }
+    this.releaseControl(player);
     player.eyeHeight = PLAYER.EYE_HEIGHT;
     player.standUpInside(target);
     this.onStandUp(player);
@@ -242,11 +269,7 @@ export class Vehicle {
   /** Puts the player back into the world beside the vehicle. */
   exit(player, world) {
     const spot = this.findExitSpot(player, world);
-    if (this.operator === player) {
-      this.operator = null;
-      this.operatorSeat = null;
-      this.onReleaseControl(player);
-    }
+    this.releaseControl(player);
     player.eyeHeight = PLAYER.EYE_HEIGHT;
     player.exitTo(spot.position, spot.yaw);
     if (this.state === VehicleState.ACTIVE && !this.autopilot) this.state = VehicleState.PARKED;

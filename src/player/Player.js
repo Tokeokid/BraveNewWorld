@@ -58,6 +58,8 @@ export class Player {
     /** Vehicle the player is currently operating or riding, if any. */
     this.vehicle = null;
     this.seat = null;
+    /** Vehicle this player is currently the operator of, if any. */
+    this.operating = null;
 
     this.eyeHeight = PLAYER.EYE_HEIGHT;
     this.radius = PLAYER.RADIUS;
@@ -363,6 +365,29 @@ export class Player {
     this.grounded = this._contact.grounded;
     this.groundKind = this._contact.groundKind || 'interior';
 
+    // Contact probe.
+    //
+    // Box resolution only reports "grounded" while the player is actually
+    // *overlapping* a surface, but a player standing still ends each frame
+    // resting exactly on top of one, where the overlap test is false. The flag
+    // therefore flickered off every other frame, which cost ground friction
+    // and acceleration and made walking around a cabin feel like ice. A small
+    // downward probe settles it.
+    if (!this.grounded) {
+      const floor = collider.standableFloor(this.position.x, this.position.z, {
+        radius: this.radius,
+        height: this.height,
+        stepHeight: PLAYER.STEP_HEIGHT,
+        y: this.position.y,
+      });
+      if (floor !== null && this.position.y - floor <= 0.08 && this.velocity.y <= 0.01) {
+        this.position.y = floor;
+        this.velocity.y = 0;
+        this.grounded = true;
+        this.groundKind = 'interior';
+      }
+    }
+
     // Safety net: if a violent manoeuvre squeezed the player past the shell,
     // pull them back inside rather than letting them fall out of the world.
     if (collider.clampToBounds(this.position, this.radius, this.height)) {
@@ -501,6 +526,7 @@ export class Player {
 
   /** Enters freefall from the player's current world position and velocity. */
   beginFreefall(initialVelocity) {
+    this.releaseVehicleControl();
     if (this.frame) this.detach();
     this.state = PlayerState.FREEFALL;
     if (initialVelocity) this.velocity.copy(initialVelocity);
@@ -543,6 +569,7 @@ export class Player {
    * they happened to be standing.
    */
   enterFrameAt(frame, localPosition, localYaw = 0) {
+    this.releaseVehicleControl();
     this.frame = frame;
     this.vehicle = null;
     this.seat = null;
@@ -576,8 +603,17 @@ export class Player {
     if (worldYaw !== undefined) this.yaw = worldYaw;
   }
 
+  /** Gives up control of whatever vehicle this player was operating. */
+  releaseVehicleControl() {
+    if (this.operating && typeof this.operating.releaseControl === 'function') {
+      this.operating.releaseControl(this);
+    }
+    this.operating = null;
+  }
+
   /** Hard teleport in world space, clearing all momentum. */
   teleport(worldPosition, worldYaw) {
+    this.releaseVehicleControl();
     if (this.frame) this.detach();
     this.position.copy(worldPosition);
     this.velocity.set(0, 0, 0);
