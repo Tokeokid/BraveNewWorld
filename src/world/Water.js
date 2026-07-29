@@ -75,12 +75,20 @@ const FRAG = /* glsl */ `
     vec2 p = vWorld.xz;
     vec3 w = waves(p, uTime);
 
-    // Fine ripples layered on top, scaled down with distance to avoid aliasing.
+    // Wave detail has to fade with distance or it aliases badly.
+    //
+    // Seen from a mountaintop the swell is far below and near-grazing, so its
+    // normals vary by more than a pixel's worth of surface and the specular
+    // term turns the whole sea into a shimmering moire. Flattening the normal
+    // with distance costs nothing up close and leaves the horizon as a calm
+    // mirror of the sky, which is what it should look like anyway.
     float dist = length(vWorld - cameraPosition);
     float rippleFade = 1.0 - smoothstep(120.0, 900.0, dist);
+    float swellFade = 1.0 - smoothstep(400.0, 4200.0, dist);
     vec3 w2 = waves(p * 6.3 + vec2(31.7, 12.3), uTime * 1.9) * (0.16 * rippleFade);
 
-    vec3 normal = normalize(vec3(-(w.y + w2.y), 1.0, -(w.z + w2.z)));
+    float normalFade = max(swellFade, 0.06);
+    vec3 normal = normalize(vec3(-(w.y + w2.y) * normalFade, 1.0, -(w.z + w2.z) * normalFade));
 
     // Terrain depth beneath this fragment, from the baked world atlas.
     vec2 uv = (p + vec2(uWorldHalf)) / uWorldSize;
@@ -98,9 +106,13 @@ const FRAG = /* glsl */ `
     vec3 color = mix(bodyColor, reflected, fres);
 
     // Sun specular — the wide lobe reads as glitter across the swell.
+    // The highlight is broadened and dimmed with distance for the same
+    // anti-aliasing reason: a tight lobe on sub-pixel waves sparkles randomly.
     vec3 h = normalize(uSunDir + viewDir);
-    float spec = pow(max(dot(normal, h), 0.0), 220.0) * 2.6;
-    float sheen = pow(max(dot(normal, h), 0.0), 18.0) * 0.14;
+    float ndoth = max(dot(normal, h), 0.0);
+    float tightness = mix(24.0, 220.0, swellFade);
+    float spec = pow(ndoth, tightness) * (0.5 + 2.1 * swellFade);
+    float sheen = pow(ndoth, 18.0) * 0.14;
     color += uSunColor * (spec + sheen);
 
     // Foam: a band hugging the waterline, broken up by the wave field.
