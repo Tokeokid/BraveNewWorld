@@ -1,0 +1,19 @@
+{
+  "name": "brave-new-world",
+  "private": true,
+  "version": "0.8.0",
+  "type": "module",
+  "description": "A 3D open-world luxury travel sandbox that runs in the browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.10"
+  }
+}
