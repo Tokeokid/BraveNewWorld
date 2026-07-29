@@ -18,6 +18,7 @@ import { WorldColliders } from '../platform/WorldColliders.js';
 import { Player, PlayerState } from '../player/Player.js';
 import { CameraRig, CameraMode } from '../player/CameraRig.js';
 
+import { VehicleManager } from '../vehicles/VehicleManager.js';
 import { HUD } from '../ui/HUD.js';
 import { WorldMap } from '../ui/WorldMap.js';
 import { PauseMenu } from '../ui/PauseMenu.js';
@@ -114,6 +115,19 @@ export class Game {
     this.cameraRig = new CameraRig(this.engine.camera, this.world);
     this.cameraRig.setBaseFov(this.save.settings.fov);
 
+    this.vehicles = new VehicleManager(this);
+    /**
+     * Which vehicle camera is selected: -1 is the cockpit, 0+ index into the
+     * vehicle's exterior views. Kept on the game rather than the vehicle so
+     * the player's preference survives changing vehicles.
+     */
+    this.vehicleCameraIndex = -1;
+    this.systems.push({
+      name: 'vehicles',
+      update: (dt, g) => this.vehicles.update(dt, g),
+      collectMarkers: () => this.vehicles.collectMarkers(),
+    });
+
     report(0.72, 'Placing the world…');
     await yieldFrame();
 
@@ -190,6 +204,7 @@ export class Game {
 
     bus.on('player:recovered', () => this.hud.toast('Position recovered', 'good'));
     bus.on('player:teleported', () => this.hud.toast('Arrived', 'good'));
+    bus.on('toast', (payload) => this.hud.toast(payload.message, payload.tone || ''));
   }
 
   refreshDestinations() {
@@ -249,6 +264,24 @@ export class Game {
   }
 
   recoverPlayer() {
+    this.player.recover();
+  }
+
+  /**
+   * `R` means "get me out of trouble". If the player is in or beside a
+   * vehicle that is the thing most likely to be stuck, so it takes priority;
+   * otherwise the player themselves is recovered.
+   */
+  handleReset() {
+    const vehicle = this.vehicles.resetNearest(this.player);
+    if (vehicle) {
+      // Recovering a vehicle the player is inside must not leave them behind.
+      if (this.vehicles.currentVehicle(this.player) === vehicle && this.player.state !== PlayerState.SEATED) {
+        this.player.recover();
+      }
+      this.hud.toast(`${vehicle.name} recovered`, 'good');
+      return;
+    }
     this.player.recover();
   }
 
@@ -360,11 +393,8 @@ export class Game {
     player.updateLook(this.input, this.save.settings);
     player.update(dt, this.input, { allowMove: true });
 
-    if (this.input.consumePress('camera')) {
-      const mode = this.cameraRig.toggleMode();
-      this.hud.toast(mode === CameraMode.FIRST ? 'First person' : 'Third person');
-    }
-    if (this.input.consumePress('reset')) this.recoverPlayer();
+    if (this.input.consumePress('camera')) this.cycleCamera();
+    if (this.input.consumePress('reset')) this.handleReset();
 
     // 3. Camera.
     this.updateCamera(dt);
@@ -395,9 +425,39 @@ export class Game {
     this.cameraRig.applySource(dt, source);
   }
 
-  /** Overridden/extended once vehicles exist; on foot this is the player. */
+  /**
+   * Chooses the camera for whatever the player is doing.
+   *
+   * Seated in a vehicle the view comes from the vehicle's own frame; walking
+   * about inside one it comes from the player, who is *also* in that frame.
+   * Both paths therefore compose the same vehicle transform, which is why
+   * standing up out of the pilot's seat mid-flight does not jolt the view.
+   */
   buildCameraSource(dt) {
+    const player = this.player;
+    if (player.state === PlayerState.SEATED) {
+      const vehicle = this.vehicles.currentVehicle(player);
+      if (vehicle) return this.cameraRig.buildVehicleSource(player, vehicle, this.vehicleCameraIndex, dt);
+    }
     return this.cameraRig.buildPlayerSource(this.player, dt);
+  }
+
+  /** `F` cycles cockpit -> each exterior view -> back to the cockpit. */
+  cycleCamera() {
+    const player = this.player;
+    if (player.state === PlayerState.SEATED) {
+      const vehicle = this.vehicles.currentVehicle(player);
+      if (vehicle && vehicle.cameraViews.length) {
+        this.vehicleCameraIndex += 1;
+        if (this.vehicleCameraIndex >= vehicle.cameraViews.length) this.vehicleCameraIndex = -1;
+        const label =
+          this.vehicleCameraIndex < 0 ? 'Cockpit' : vehicle.cameraViews[this.vehicleCameraIndex].label;
+        this.hud.toast(label);
+        return;
+      }
+    }
+    const mode = this.cameraRig.toggleMode();
+    this.hud.toast(mode === CameraMode.FIRST ? 'First person' : 'Third person');
   }
 
   _autosave(dt) {
@@ -458,29 +518,41 @@ export class Game {
     }
   }
 
-  /** Extended by later milestones; base build shows movement state only. */
+  /** Assembles the contextual half of the HUD from the player and vehicles. */
   updateContextUI() {
+    const player = this.player;
     const chips = [];
-    if (this.player.swimming) chips.push({ id: 'swim', label: 'Swimming', tone: 'warn' });
-    else if (this.player.inWater) chips.push({ id: 'wade', label: 'In water' });
-    if (this.player.state === PlayerState.FREEFALL) {
+
+    if (player.swimming) chips.push({ id: 'swim', label: 'Swimming', tone: 'warn' });
+    else if (player.inWater) chips.push({ id: 'wade', label: 'In water' });
+    if (player.state === PlayerState.FREEFALL) {
       chips.push({ id: 'ff', label: 'Freefall', tone: 'bad', pulse: true });
     }
-    if (this.player.state === PlayerState.PARACHUTE) {
+    if (player.state === PlayerState.PARACHUTE) {
       chips.push({ id: 'chute', label: 'Canopy open', tone: 'good' });
     }
+    chips.push(...this.vehicles.chips(player));
     this.hud.setChips(chips);
-    this.hud.setInstruments(null);
-    this.hud.setPrompt(null);
-    this.hud.setContextControls({
-      rows: [
-        ['W A S D', 'Move'],
-        ['Shift', 'Sprint'],
-        ['Space', 'Jump'],
-        ['F', 'Camera'],
-        ['M', 'Map'],
-      ],
-    });
+
+    this.hud.setInstruments(this.vehicles.instruments(player));
+
+    const prompt = this.vehicles.currentPrompt;
+    this.hud.setPrompt(prompt ? { key: prompt.key, label: prompt.label } : null);
+
+    const vehicleHints = this.vehicles.controlHints(player);
+    this.hud.setContextControls(
+      vehicleHints || {
+        rows: [
+          ['W A S D', 'Move'],
+          ['Shift', 'Sprint'],
+          ['Space', 'Jump'],
+          ['E', 'Interact'],
+          ['F', 'Camera'],
+          ['M', 'Map'],
+          ['T', 'Board the train'],
+        ],
+      }
+    );
   }
 
   buildDebugRows(surface) {

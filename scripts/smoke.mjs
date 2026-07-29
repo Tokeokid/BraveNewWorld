@@ -298,6 +298,131 @@ try {
     await shot(`04-${key}`);
   }
 
+  // --- ground vehicle -----------------------------------------------------
+  step('driving the Continental');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.vehicles.get('continental');
+    const spot = car.frame.localToWorld({ x: -2.6, y: 0, z: 0 }, new (car.root.position.constructor)());
+    g.player.teleport({ x: spot.x, y: g.field.height(spot.x, spot.z) + 0.2, z: spot.z });
+  });
+  await frames(4);
+
+  const carPrompt = await page.evaluate(() => {
+    const p = window.__bnw.vehicles.currentPrompt;
+    return p ? p.label : null;
+  });
+  if (carPrompt) ok(`prompt offered: "${carPrompt}"`);
+  else fail('car prompt', 'no interaction offered beside the car');
+
+  await page.keyboard.press('KeyE');
+  await frames(4);
+  const seated = await page.evaluate(() => {
+    const g = window.__bnw;
+    return {
+      state: g.player.state,
+      driving: g.vehicles.get('continental').operator === g.player,
+      frame: g.player.frame ? g.player.frame.id : null,
+    };
+  });
+  if (seated.driving && seated.state === 'seated') ok('entered the car and took the wheel');
+  else fail('entering the car', JSON.stringify(seated));
+
+  const carBefore = await page.evaluate(() => ({ ...window.__bnw.vehicles.get('continental').root.position }));
+  await holdFor(['KeyW'], 60);
+  await frames(3);
+  const carAfter = await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.vehicles.get('continental');
+    return {
+      x: car.root.position.x,
+      y: car.root.position.y,
+      z: car.root.position.z,
+      speed: Math.abs(car.forward) * 3.6,
+      terrain: g.field.height(car.root.position.x, car.root.position.z),
+      playerWorld: { ...g.player.worldPosition },
+    };
+  });
+  const drove = Math.hypot(carAfter.x - carBefore.x, carAfter.z - carBefore.z);
+  if (drove > 8) ok(`drove ${drove.toFixed(0)} m, reaching ${carAfter.speed.toFixed(0)} km/h`);
+  else fail('driving', `moved only ${drove.toFixed(1)} m`);
+  if (Math.abs(carAfter.y - carAfter.terrain) < 1.5) ok('car stayed on the road surface');
+  else fail('car ground tracking', `car y ${carAfter.y.toFixed(2)} vs terrain ${carAfter.terrain.toFixed(2)}`);
+
+  // The player must be carried along with the car, not left on the verge.
+  const carried = Math.hypot(carAfter.playerWorld.x - carAfter.x, carAfter.playerWorld.z - carAfter.z);
+  if (carried < 3) ok('player travelled with the car');
+  else fail('player attachment', `player is ${carried.toFixed(1)} m from the car`);
+
+  step('braking and reversing');
+  await holdFor(['KeyS'], 45);
+  const reversed = await page.evaluate(() => window.__bnw.vehicles.get('continental').forward);
+  if (reversed < 0.5) ok(`slowed to ${(reversed * 3.6).toFixed(0)} km/h`);
+  else fail('braking', `still doing ${(reversed * 3.6).toFixed(0)} km/h`);
+
+  step('vehicle cameras');
+  await page.keyboard.press('KeyF');
+  await frames(3);
+  const camIdx = await page.evaluate(() => window.__bnw.vehicleCameraIndex);
+  if (camIdx >= 0) ok(`switched to exterior view ${camIdx}`);
+  else fail('vehicle camera', `index still ${camIdx}`);
+  await shot('07-car-exterior');
+  await page.keyboard.press('KeyF');
+  await page.keyboard.press('KeyF');
+  await frames(3);
+
+  step('leaving and re-entering the car');
+  await page.keyboard.press('KeyE');
+  await frames(5);
+  const exited = await page.evaluate(() => {
+    const g = window.__bnw;
+    const p = g.player.worldPosition;
+    return {
+      state: g.player.state,
+      frame: g.player.frame ? g.player.frame.id : null,
+      y: p.y,
+      terrain: g.field.height(p.x, p.z),
+    };
+  });
+  if (exited.state === 'walk' && exited.frame === null) ok('got out of the car');
+  else fail('exiting', JSON.stringify(exited));
+  if (Math.abs(exited.y - exited.terrain) < 2.0) ok('exited onto solid ground');
+  else fail('exit placement', `y ${exited.y.toFixed(2)} vs terrain ${exited.terrain.toFixed(2)}`);
+
+  await frames(3);
+  const canReenter = await page.evaluate(() => {
+    const p = window.__bnw.vehicles.currentPrompt;
+    return p ? p.label : null;
+  });
+  if (canReenter) {
+    await page.keyboard.press('KeyE');
+    await frames(4);
+    const back = await page.evaluate(() => window.__bnw.player.state === 'seated');
+    if (back) ok('re-entered the car');
+    else fail('re-entry', 'did not sit back down');
+    await page.keyboard.press('KeyE');
+    await frames(4);
+  } else {
+    fail('re-entry', 'no prompt after getting out');
+  }
+
+  step('recovering the car');
+  await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.vehicles.get('continental');
+    car.root.position.y -= 60;
+  });
+  await frames(2);
+  await page.evaluate(() => window.__bnw.vehicles.get('continental').reset());
+  await frames(3);
+  const carReset = await page.evaluate(() => {
+    const g = window.__bnw;
+    const car = g.vehicles.get('continental');
+    return { y: car.root.position.y, terrain: g.field.height(car.root.position.x, car.root.position.z) };
+  });
+  if (Math.abs(carReset.y - carReset.terrain) < 2) ok('car reset back onto the road');
+  else fail('car reset', JSON.stringify(carReset));
+
   // --- swimming -----------------------------------------------------------
   step('entering the sea');
   await page.evaluate(() => {

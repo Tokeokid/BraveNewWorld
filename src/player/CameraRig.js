@@ -182,6 +182,72 @@ export class CameraRig {
     };
   }
 
+  /**
+   * Camera for a player seated in a vehicle.
+   *
+   * Everything is expressed in the vehicle's own frame, including the orbit
+   * maths, so the view is rigidly locked to the cabin. That is what stops a
+   * cockpit shuddering at 250 m/s: there is no world-space target being
+   * chased, only a fixed offset that happens to be somewhere else in the world
+   * by the time it is drawn.
+   *
+   * @param {number} viewIndex which of the vehicle's exterior views to use;
+   *   -1 selects the seat itself (interior view).
+   */
+  buildVehicleSource(player, vehicle, viewIndex, dt) {
+    if (viewIndex < 0 || !vehicle.cameraViews.length) {
+      // Interior: the player's own eye, with free look inside the cabin.
+      _euler.set(player.pitch, player.yaw, this._roll, 'YXZ');
+      const quat = new Quaternion().setFromEuler(_euler);
+      const pos = new Vector3(
+        player.position.x,
+        player.position.y + player.eyeHeight + player.viewBob,
+        player.position.z
+      );
+      return {
+        frame: vehicle.frame,
+        position: pos,
+        quaternion: quat,
+        fov: this.baseFov + clamp(vehicle.speed * 0.06, 0, 12),
+        positionSmoothing: 60,
+        rotationSmoothing: 999,
+      };
+    }
+
+    const view = vehicle.cameraViews[viewIndex % vehicle.cameraViews.length];
+    _euler.set(player.pitch, player.yaw, this._roll, 'YXZ');
+    const quat = new Quaternion().setFromEuler(_euler);
+
+    let pos;
+    if (view.orbit) {
+      // Orbit the anchor using the player's look direction, in frame space.
+      const dir = new Vector3(0, 0, 1).applyQuaternion(quat);
+      let distance = view.distance;
+      if (vehicle.interior && vehicle.interior.bounds.length) {
+        // Do not let the boom sink into the vehicle's own hull.
+        distance = Math.max(distance, 1.5);
+      }
+      pos = view.offset.clone().addScaledVector(dir, distance);
+      // Pull the camera up out of the ground when the vehicle is on it.
+      const worldPos = vehicle.frame.localToWorld(pos, _v2.clone());
+      const ground = this.world.field.height(worldPos.x, worldPos.z);
+      if (worldPos.y < ground + 0.8) {
+        pos.y += ground + 0.8 - worldPos.y;
+      }
+    } else {
+      pos = view.offset.clone();
+    }
+
+    return {
+      frame: vehicle.frame,
+      position: pos,
+      quaternion: quat,
+      fov: this.baseFov + clamp(vehicle.speed * 0.08, 0, 18),
+      positionSmoothing: 14,
+      rotationSmoothing: 999,
+    };
+  }
+
   /** Steps along the boom and stops it before it enters terrain or a building. */
   _clampBoomToWorld(head, dir, maxDistance) {
     const { field, colliders } = this.world;

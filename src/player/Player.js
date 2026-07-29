@@ -193,8 +193,9 @@ export class Player {
 
   _updateSeated(dt) {
     // The vehicle owns the player's position while seated; just track it.
-    if (this.seat && this.frame) {
-      this.position.set(this.seat.x, this.seat.y, this.seat.z);
+    // `seat.local` is the authoritative seat position in vehicle space.
+    if (this.seat && this.seat.local && this.frame) {
+      this.position.copy(this.seat.local);
       this.velocity.set(0, 0, 0);
     }
     this.viewBob = damp(this.viewBob, 0, 8, dt);
@@ -516,14 +517,19 @@ export class Player {
     return true;
   }
 
+  /**
+   * Takes a seat in a vehicle.
+   * @param {object} seat a seat record from `Vehicle.addSeat`, whose position
+   *   lives in `seat.local` (a Vector3 in the vehicle's own space).
+   */
   sitIn(vehicle, seat, frame) {
     this.vehicle = vehicle;
     this.seat = seat;
     if (frame) this.attachTo(frame);
     this.state = PlayerState.SEATED;
     this.velocity.set(0, 0, 0);
-    if (seat) {
-      this.position.set(seat.x, seat.y, seat.z);
+    if (seat && seat.local) {
+      this.position.copy(seat.local);
       if (seat.yaw !== undefined) this.yaw = seat.yaw;
     }
   }
