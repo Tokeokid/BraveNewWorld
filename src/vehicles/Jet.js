@@ -223,8 +223,16 @@ export class Jet extends Vehicle {
       lamp.position.set(side * (SPEC.wingspan / 2 - 0.1), 1.75, 3.6);
       this.root.add(lamp);
     }
+    // Anti-collision beacon, on the belly.
+    //
+    // The obvious place is the crown, and that is where this used to be — but
+    // the fuselage crown sits at y=3.0 and the cabin ceiling at y=3.62, so a
+    // beacon on top of the aircraft is actually *inside* the cabin, at head
+    // height in the middle of the aisle. It rendered as a black ball hanging
+    // in front of anyone walking the cabin. The underside carries a real
+    // beacon too, and down there it is clear of the interior entirely.
     const beacon = new Mesh(new SphereGeometry(0.14, 8, 6), this.beaconMaterial);
-    beacon.position.set(0, 3.15, 2.0);
+    beacon.position.set(0, 0.12, 2.0);
     this.root.add(beacon);
   }
 
@@ -354,7 +362,12 @@ export class Jet extends Vehicle {
     this.interiorLights = new Group();
     this.root.add(this.interiorLights);
     for (const z of [-10.5, -5.5, 0.5, 6.0]) {
-      const light = new PointLight(0xffe6c0, 26, 10, 1.5);
+      // Dimmer than the carriage lamps despite doing the same job. A cabin is
+      // barely 2.4 m across, so its pale side panels sit about a metre from the
+      // bulb rather than the two-plus of a railway car; at the carriage's
+      // intensity the inverse-square falloff has not had room to do anything
+      // and the whole interior clips to white.
+      const light = new PointLight(0xffe6c0, 11, 10, 1.5);
       light.position.set(0, FLOOR_Y + 1.85, z);
       this.interiorLights.add(light);
       // A matching emissive strip so the source is visible.

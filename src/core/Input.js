@@ -45,6 +45,13 @@ export class Input {
     this.released = new Set();
     this.mouse = { dx: 0, dy: 0, wheel: 0, leftDown: false, rightDown: false };
     this.pointerLocked = false;
+    /**
+     * Set when the browser refuses pointer lock — most commonly inside a
+     * sandboxed iframe, which has no `allow="pointer-lock"` permission. Free
+     * look then falls back to hold-left-button-and-drag, so the game stays
+     * playable rather than losing the mouse entirely.
+     */
+    this.dragLook = false;
     this.enabled = true;
     /** Set while a text field / menu has focus so gameplay ignores typing. */
     this.uiCapture = false;
@@ -56,6 +63,7 @@ export class Input {
     this._onMouseUp = this._onMouseUp.bind(this);
     this._onWheel = this._onWheel.bind(this);
     this._onPointerLockChange = this._onPointerLockChange.bind(this);
+    this._onPointerLockError = this._onPointerLockError.bind(this);
     this._onBlur = this._onBlur.bind(this);
 
     window.addEventListener('keydown', this._onKeyDown);
@@ -66,6 +74,7 @@ export class Input {
     window.addEventListener('wheel', this._onWheel, { passive: true });
     window.addEventListener('blur', this._onBlur);
     document.addEventListener('pointerlockchange', this._onPointerLockChange);
+    document.addEventListener('pointerlockerror', this._onPointerLockError);
   }
 
   dispose() {
@@ -77,6 +86,7 @@ export class Input {
     window.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('blur', this._onBlur);
     document.removeEventListener('pointerlockchange', this._onPointerLockChange);
+    document.removeEventListener('pointerlockerror', this._onPointerLockError);
   }
 
   _onKeyDown(e) {
@@ -95,7 +105,10 @@ export class Input {
   }
 
   _onMouseMove(e) {
-    if (!this.pointerLocked) return;
+    // With the pointer locked the cursor is hidden and every movement is look
+    // input. Without it, only drags count — otherwise merely crossing the
+    // window would spin the camera.
+    if (!this.pointerLocked && !(this.dragLook && this.mouse.leftDown)) return;
     this.mouse.dx += e.movementX || 0;
     this.mouse.dy += e.movementY || 0;
   }
@@ -126,11 +139,39 @@ export class Input {
     bus.emit('pointerlock', this.pointerLocked);
   }
 
+  _onPointerLockError() {
+    this._fallBackToDragLook();
+  }
+
+  /**
+   * Enables drag look and says so once.
+   *
+   * This is deliberately *additive*: it never stops us asking for the pointer
+   * again. Chrome also rejects the request for transient reasons — an unfocused
+   * document, or asking too soon after a previous unlock — and latching those
+   * off would break free look for browsers that support it perfectly well.
+   */
+  _fallBackToDragLook() {
+    if (this.dragLook) return;
+    this.dragLook = true;
+    bus.emit('pointerlock:unavailable');
+  }
+
   requestPointerLock() {
-    if (!this.pointerLocked && this.dom.requestPointerLock) {
+    if (this.pointerLocked) return;
+    if (!this.dom.requestPointerLock) {
+      this._fallBackToDragLook();
+      return;
+    }
+    try {
       const result = this.dom.requestPointerLock();
-      // Chrome returns a promise that rejects if the document isn't focused.
-      if (result && typeof result.catch === 'function') result.catch(() => {});
+      // Chrome returns a promise that rejects if the document isn't focused,
+      // or if the embedding frame has no pointer-lock permission at all.
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => this._fallBackToDragLook());
+      }
+    } catch {
+      this._fallBackToDragLook();
     }
   }
 

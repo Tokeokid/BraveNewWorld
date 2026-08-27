@@ -213,6 +213,13 @@ export class Game {
       if (!locked && this.state === GameState.PLAYING) this.setState(GameState.PAUSED);
     });
 
+    bus.on('pointerlock:unavailable', () => {
+      // Embedded in a frame that withholds pointer lock. Free look still works,
+      // it just needs the button held — say so rather than leaving the player
+      // wiggling a mouse that does nothing.
+      this.hud.toast('Hold the left mouse button to look around', 'warn');
+    });
+
     bus.on('player:recovered', () => this.hud.toast('Position recovered', 'good'));
     bus.on('player:teleported', () => this.hud.toast('Arrived', 'good'));
     bus.on('toast', (payload) => this.hud.toast(payload.message, payload.tone || ''));
@@ -439,7 +446,15 @@ export class Game {
 
     // 4. The visible body. Drawn in third person, and always while skydiving
     //    so the canopy can be seen from the first-person view too.
-    this.avatar.update(dt, player, this.cameraRig.mode === CameraMode.THIRD && player.state !== PlayerState.SEATED);
+    //
+    //    `boomDistance` rather than `mode` is what decides it: in a cabin the
+    //    rig gives up on the boom and falls back to the eye, and drawing the
+    //    body then puts the back of the player's head across the whole screen.
+    const bodyVisible =
+      this.cameraRig.mode === CameraMode.THIRD &&
+      this.cameraRig.boomDistance > 0 &&
+      player.state !== PlayerState.SEATED;
+    this.avatar.update(dt, player, bodyVisible);
 
     // 5. Environment and streaming follow the camera, not the player, so a
     //    long third-person boom never streams from the wrong place.
@@ -642,6 +657,7 @@ export class Game {
     this.hud.setContextControls(
       vehicleHints || {
         rows: [
+          ...(this.input.dragLook ? [['Drag', 'Look around']] : []),
           ['W A S D', 'Move'],
           ['Shift', 'Sprint'],
           ['Space', 'Jump'],

@@ -123,9 +123,12 @@ const scenes = [
       const g = window.__bnw;
       const jet = g.vehicles.get('aurora');
       jet.boardPlayer(g.player);
-      g.player.position.set(0, 1.67, 4.5);
-      g.player.yaw = Math.PI;
-      g.player.pitch = -0.02;
+      // Stand aft of the divan and look forward down the length of the cabin.
+      // Facing the other way frames the galley bulkhead and the door — a blank
+      // white end wall that says nothing about the interior.
+      g.player.position.set(0, 1.67, -1.5);
+      g.player.yaw = 0;
+      g.player.pitch = -0.03;
     },
     settle: 20,
   },
@@ -191,13 +194,21 @@ const scenes = [
     name: '28-city',
     setup: () => {
       const g = window.__bnw;
-      // Stand on the plaza and look down the avenue: from outside the city
-      // the intervening rise hides it entirely.
+      // Azure Bay from the air, over the water.
+      //
+      // A street-level vantage does not work here: 300 m from the centre is
+      // still inside the built area, so the camera lands in the middle of a
+      // block and fills the frame with one wall. Descending under canopy gives
+      // a stable elevated platform — the parachute holds a steady 5 m/s rather
+      // than accelerating out of shot the way a plain teleport into mid-air
+      // would over the settle time.
       const p = g.destinations.find((d) => d.id === 'city');
-      const from = { x: p.x + 30, z: p.z + 300 };
-      g.player.teleport({ x: from.x, y: g.field.height(from.x, from.z) + 1, z: from.z });
+      const from = { x: p.x + 620, z: p.z + 980 };
+      g.player.teleport({ x: from.x, y: 300, z: from.z });
+      g.player.state = 'parachute';
+      g.player.velocity.set(0, -5, 0);
       g.player.yaw = Math.atan2(from.x - p.x, from.z - p.z);
-      g.player.pitch = 0.16;
+      g.player.pitch = -0.13;
       g.cameraRig.setMode('first');
     },
     settle: 30,

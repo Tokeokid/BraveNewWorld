@@ -19,6 +19,16 @@ export const CameraMode = {
   THIRD: 'third',
 };
 
+/**
+ * Shortest third-person boom worth having, in metres.
+ *
+ * Below roughly this the camera sits inside the player's own body mesh, so the
+ * view is a close-up of the back of their head rather than a shot of them in
+ * the world. Interiors are the case that hits it: the wall check has nowhere to
+ * put the boom in a cabin two and a half metres wide.
+ */
+const MIN_BOOM = 0.95;
+
 const _euler = new Euler(0, 0, 0, 'YXZ');
 const _v = new Vector3();
 const _v2 = new Vector3();
@@ -37,6 +47,8 @@ export class CameraRig {
     this._initialised = false;
 
     this.thirdDistance = CAMERA.THIRD_PERSON_DISTANCE;
+    /** Boom length actually used last frame; 0 means the view is at the eye. */
+    this.boomDistance = 0;
     this.targetFov = CAMERA.FOV;
     this.baseFov = CAMERA.FOV;
     this.currentFov = CAMERA.FOV;
@@ -141,21 +153,30 @@ export class CameraRig {
     this.shake = damp(this.shake, 0, 4.5, dt);
   }
 
+  /** The player's own eye. Shared by first person and collapsed booms. */
+  _eyeSource(player, quat) {
+    return {
+      frame: player.frame,
+      position: new Vector3(
+        player.position.x,
+        player.position.y + player.eyeHeight + player.viewBob,
+        player.position.z
+      ),
+      quaternion: quat,
+      fov: this.baseFov + clamp(player.speed - 8, 0, 45) * 0.32,
+      positionSmoothing: player.frame ? 60 : 34,
+      rotationSmoothing: 999, // look input should never feel damped
+    };
+  }
+
   /** Builds the camera source for a player on foot (or walking in a cabin). */
   buildPlayerSource(player, dt) {
     _euler.set(player.pitch, player.yaw, player.leanRoll + this._roll, 'YXZ');
     const quat = new Quaternion().setFromEuler(_euler);
 
     if (this.mode === CameraMode.FIRST || player.state === 'freefall' || player.state === 'parachute') {
-      const pos = new Vector3(player.position.x, player.position.y + player.eyeHeight + player.viewBob, player.position.z);
-      return {
-        frame: player.frame,
-        position: pos,
-        quaternion: quat,
-        fov: this.baseFov + clamp(player.speed - 8, 0, 45) * 0.32,
-        positionSmoothing: player.frame ? 60 : 34,
-        rotationSmoothing: 999, // look input should never feel damped
-      };
+      this.boomDistance = 0;
+      return this._eyeSource(player, quat);
     }
 
     // Third person: a boom behind the head, pulled in by terrain and walls.
@@ -168,6 +189,17 @@ export class CameraRig {
     } else if (player.frame.collider) {
       distance = this._clampBoomToInterior(head, dir, distance, player.frame.collider);
     }
+
+    // A cabin is narrower than the boom is long, so the wall check collapses
+    // the camera to its minimum — which lands it inside the player's own head,
+    // and the body is still drawn because the rig is nominally in third person.
+    // Below the distance at which the body could clear the near plane there is
+    // no useful third-person view to be had, so drop to the eye instead.
+    if (distance < MIN_BOOM) {
+      this.boomDistance = 0;
+      return this._eyeSource(player, quat);
+    }
+    this.boomDistance = distance;
 
     const pos = head.clone().addScaledVector(dir, distance);
     pos.y += CAMERA.THIRD_PERSON_HEIGHT * 0.18;
