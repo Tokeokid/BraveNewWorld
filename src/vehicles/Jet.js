@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   Group,
@@ -141,6 +142,8 @@ export class Jet extends Vehicle {
 
     // Fuselage: a tube of tapering segments.
     const segments = 12;
+    let firstSeg = null;
+    let lastSeg = null;
     for (let i = 0; i < segments; i++) {
       const t = i / (segments - 1);
       const z = -SPEC.length / 2 + t * SPEC.length;
@@ -149,10 +152,38 @@ export class Jet extends Vehicle {
       const tail = clamp((1.0 - t) / 0.22, 0, 1);
       const radius = FUSELAGE_RADIUS * Math.min(Math.pow(nose, 0.55), Math.pow(tail, 0.7));
       if (radius < 0.05) continue;
-      const seg = new CylinderGeometry(radius, radius, SPEC.length / segments + 0.1, 12);
+      // Open-ended, and it matters: `CylinderGeometry` caps its ends by
+      // default, so twelve capped segments put eleven solid disks across the
+      // inside of the fuselage. That went unnoticed for as long as the cabin
+      // sat above the crown, because the camera was then outside the tube
+      // looking in. The moment the cabin was moved inside where it belongs,
+      // standing in it meant looking straight at a disk — a blank wall a metre
+      // from your face, with the cabin behind it.
+      const seg = new CylinderGeometry(radius, radius, SPEC.length / segments + 0.1, 12, 1, true);
       seg.rotateX(Math.PI / 2);
-      seg.translate(0, FUSELAGE_AXIS_Y + (1 - tail) * 0.9, z);
+      const segY = FUSELAGE_AXIS_Y + (1 - tail) * 0.9;
+      seg.translate(0, segY, z);
       body.push(seg);
+      // Remember the two extreme segments so the tube can be closed at its
+      // ends only. Capping there keeps daylight out of the cabin without
+      // reintroducing the internal disks.
+      if (!firstSeg) firstSeg = { radius, y: segY, z };
+      lastSeg = { radius, y: segY, z };
+    }
+
+    // Close the nose and tail. A disk at each end, facing outward, so the
+    // fuselage reads as solid from outside while staying hollow inside.
+    const halfSeg = SPEC.length / segments / 2 + 0.05;
+    if (firstSeg) {
+      const cap = new CircleGeometry(firstSeg.radius, 12);
+      cap.rotateY(Math.PI);
+      cap.translate(0, firstSeg.y, firstSeg.z - halfSeg);
+      body.push(cap);
+    }
+    if (lastSeg) {
+      const cap = new CircleGeometry(lastSeg.radius, 12);
+      cap.translate(0, lastSeg.y, lastSeg.z + halfSeg);
+      body.push(cap);
     }
 
     // Wings: swept, with a slight dihedral.
