@@ -32,7 +32,10 @@ export const PLAYER = {
   HEIGHT: 1.8,
   RADIUS: 0.34,
   WALK_SPEED: 3.6,
-  RUN_SPEED: 7.4,
+  // A sprint is the only way to cover ground before you have found a vehicle,
+  // and the world is 16 km across. At the old 7.4 m/s a corner-to-corner walk
+  // was over half an hour of holding W.
+  RUN_SPEED: 10.2,
   ACCEL_GROUND: 34,
   ACCEL_AIR: 7,
   FRICTION: 11,

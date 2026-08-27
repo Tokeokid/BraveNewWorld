@@ -100,6 +100,9 @@ export class Game {
 
     report(0.66, 'Raising the sky…');
     this.environment = new Environment(this.engine.scene, { timeOfDay: 15.4 });
+    // Image-based lighting from the sky. Every metal surface in the game
+    // depends on this: without a probe to reflect, metals render black.
+    this.environment.buildEnvironment(this.engine.renderer);
     this.water = new Water(this.engine.scene, this.atlas, {
       detail: GRAPHICS_PRESETS[this.save.settings.quality].waterDetail,
     });
@@ -328,6 +331,65 @@ export class Game {
   }
 
   /**
+   * Brings a ground vehicle to the player.
+   *
+   * The world is 16 km across and the car starts in the city, so anyone who
+   * teleports to the desert or walks off into the forest is stranded on foot.
+   * Rather than adding a spawn system that manufactures vehicles, this moves
+   * the one car that already exists — so there is still exactly one of it, it
+   * keeps its damage, fuel and door state, and nothing about the vehicle
+   * framework has to special-case a duplicate.
+   *
+   * @param {string} id vehicle to summon
+   * @returns {boolean} whether it arrived
+   */
+  summonVehicle(id = 'continental') {
+    const vehicle = this.vehicles.get(id);
+    if (!vehicle) return false;
+
+    if (this.vehicles.currentVehicle(this.player) === vehicle) {
+      this.hud.toast(`You are already in the ${vehicle.name}`, 'warn');
+      return false;
+    }
+
+    const from = this.player.worldPosition;
+    const spot = this.findDrivableGround(from.x, from.z);
+    if (!spot) {
+      this.hud.toast('No room to bring a car in here', 'warn');
+      return false;
+    }
+
+    // Face the car across the player's view rather than at them, so it arrives
+    // parked alongside instead of nose-on.
+    vehicle.setPose(spot, this.player.getWorldYaw() + Math.PI / 2);
+    if (vehicle.velocity) vehicle.velocity.set(0, 0, 0);
+    vehicle.markHome();
+    this.hud.toast(`${vehicle.name} brought to you`, 'good');
+    return true;
+  }
+
+  /**
+   * Ground a car can actually be left on: above water, clear of buildings, and
+   * shallow enough that it will not simply slide away once physics resumes.
+   */
+  findDrivableGround(x, z) {
+    const MAX_SLOPE = 0.42; // radians, about 24 degrees
+    for (let r = 7; r <= 60; r += 6.5) {
+      for (let a = 0; a < 12; a++) {
+        const ang = (a / 12) * Math.PI * 2 + r * 0.37;
+        const px = x + Math.cos(ang) * r;
+        const pz = z + Math.sin(ang) * r;
+        const h = this.field.height(px, pz);
+        if (h < WORLD.SEA_LEVEL + 1.2) continue;
+        if (this.field.slope(px, pz) > MAX_SLOPE) continue;
+        if (this.colliders.contains(px, h + 1.4, pz)) continue;
+        return new Vector3(px, h, pz);
+      }
+    }
+    return null;
+  }
+
+  /**
    * Finds a standable point near (x,z): above water, not inside a building,
    * spiralling outward if the exact spot is unusable.
    */
@@ -412,6 +474,9 @@ export class Game {
     }
     if (this.input.consumePress('teleportTrain') && this.state === GameState.PLAYING) {
       this.teleportToTrain();
+    }
+    if (this.input.consumePress('summonCar') && this.state === GameState.PLAYING) {
+      this.summonVehicle('continental');
     }
     if (this.input.consumePress('debug')) {
       const next = !this.save.settings.debug;
@@ -665,6 +730,7 @@ export class Game {
           ['F', 'Camera'],
           ['M', 'Map'],
           ['T', 'Board the train'],
+          ['B', 'Bring the car'],
         ],
       }
     );

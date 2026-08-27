@@ -35,12 +35,32 @@ const SPEC = {
   maxThrust: 26,
   hoverThrust: 9.81,
   gravity: 9.81,
-  dragHorizontal: 0.55,
+  /**
+   * Level cruise, in m/s — about 240 km/h, in the right country for an
+   * executive twin.
+   *
+   * Horizontal drag is derived from this rather than picked independently,
+   * because the two are not free parameters: thrust only ever acts along the
+   * rotor axis, so in level flight the horizontal acceleration available is
+   * exactly `g * tan(maxTilt)`, and speed settles where drag cancels it. Set
+   * by hand, the drag used to be 0.55, which put the ceiling at 8 m/s — the
+   * aircraft could be flown across the island at 29 km/h and no faster.
+   */
+  cruiseSpeed: 67,
   dragVertical: 0.85,
   maxClimb: 12,
   rotorSpinUp: 0.42,
   groundEffect: 1.6,
 };
+
+/**
+ * Horizontal drag that makes `cruiseSpeed` the speed the airframe settles at.
+ *
+ * `g * tan(maxTilt)` is the horizontal acceleration a disc tilted to the limit
+ * can produce while still carrying the aircraft's weight; dividing by the
+ * target speed gives the linear drag that balances it there.
+ */
+const DRAG_HORIZONTAL = (SPEC.gravity * Math.tan(SPEC.maxTilt)) / SPEC.cruiseSpeed;
 
 export class Helicopter extends Vehicle {
   constructor(opts) {
@@ -391,8 +411,8 @@ export class Helicopter extends Vehicle {
     this.velocity.y -= SPEC.gravity * dt;
 
     // Drag.
-    this.velocity.x -= this.velocity.x * SPEC.dragHorizontal * dt;
-    this.velocity.z -= this.velocity.z * SPEC.dragHorizontal * dt;
+    this.velocity.x -= this.velocity.x * DRAG_HORIZONTAL * dt;
+    this.velocity.z -= this.velocity.z * DRAG_HORIZONTAL * dt;
     this.velocity.y -= this.velocity.y * SPEC.dragVertical * dt;
     this.velocity.y = clamp(this.velocity.y, -28, SPEC.maxClimb);
 

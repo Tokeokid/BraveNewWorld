@@ -241,6 +241,25 @@ export class TerrainField {
     return smoothstep(zone.radius + zone.falloff, zone.radius, d);
   }
 
+  /**
+   * Strongest levelled-zone influence at a point, 0 outside every zone and 1
+   * on the levelled surface itself.
+   *
+   * Scatter placement needs this. It already avoided roads and rail by way of
+   * `samplePath`, but a runway, an apron and the city plate are flat *zones*,
+   * not paths — so nothing kept vegetation off them, and the airfield grew
+   * bushes across the full length of the runway.
+   */
+  zoneInfluence(x, z) {
+    let strongest = 0;
+    for (let i = 0; i < this.flatZones.length; i++) {
+      const inf = this._zoneInfluence(this.flatZones[i], x, z);
+      if (inf > strongest) strongest = inf;
+      if (strongest >= 1) break;
+    }
+    return strongest;
+  }
+
   /** Terrain with flat zones applied but before road/rail carving. */
   zonedHeight(x, z) {
     let h = this.rawHeight(x, z);

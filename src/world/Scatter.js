@@ -216,8 +216,14 @@ export class Scatter {
         if (h < WORLD.SEA_LEVEL + 0.6) continue;
 
         // Keep vegetation off the carriageway and out of levelled zones.
+        //
+        // Both checks are needed and they cover different things: roads and
+        // rail are paths, while the runway, the apron and the city plate are
+        // flat zones. Only the path check was here, which is why the airfield
+        // grew shrubs straight down the middle of the runway.
         const path = this.field.samplePath(x, z);
         if (path.influence > 0.12) continue;
+        if (this.field.zoneInfluence(x, z) > 0.12) continue;
 
         const slope = this.field.slope(x, z, 2.0);
         if (type !== 'rock' && slope > 0.62) continue;

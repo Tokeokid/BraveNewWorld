@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PLACES, WORLD } from '../core/Config.js';
+import { CAR_WIDTH } from '../vehicles/TrainCar.js';
 import { clamp, hash2, makeRng } from '../core/MathUtils.js';
 import { STATIONS } from './Routes.js';
 
@@ -26,6 +27,21 @@ import { STATIONS } from './Routes.js';
  * collision is registered as axis-aligned boxes that exactly match the merged
  * visual geometry, which is why buildings are kept on a grid alignment.
  */
+
+/**
+ * Station platform geometry, derived from the vehicle that has to stand at it.
+ *
+ * These were independent numbers, and they drifted: a 6.5 m deck centred 4.6 m
+ * from the track put the platform edge 1.35 m from the centreline, while a
+ * carriage is 3.05 m wide and so reaches 1.525 m. The platform overlapped the
+ * train by 17.5 cm and the two visibly merged at every station. Deriving the
+ * offset from `CAR_WIDTH` means the clearance cannot silently go negative
+ * again if either dimension changes.
+ */
+export const PLATFORM_WIDTH = 6.5;
+/** Gap between the platform edge and the side of a carriage, in metres. */
+export const PLATFORM_CLEARANCE = 0.28;
+export const PLATFORM_OFFSET = CAR_WIDTH / 2 + PLATFORM_CLEARANCE + PLATFORM_WIDTH / 2;
 
 const MATERIALS = {
   concrete: { color: 0xa9a49b, roughness: 0.92, metalness: 0.0 },
@@ -446,12 +462,12 @@ function buildRailway(field, builder, rail) {
     const nz = -Math.sin(heading);
 
     // Platform on the left-hand side, clear of the loading gauge.
-    const offset = 4.6;
+    const offset = PLATFORM_OFFSET;
     const px = best.x + nx * offset;
     const pz = best.z + nz * offset;
     const platformY = best.y + 0.95;
 
-    const deck = new BoxGeometry(6.5, 1.9, 88);
+    const deck = new BoxGeometry(PLATFORM_WIDTH, 1.9, 88);
     deck.rotateY(heading);
     deck.translate(px, platformY - 0.95, pz);
     builder.raw('concrete', deck);
@@ -459,9 +475,9 @@ function buildRailway(field, builder, rail) {
       x: px,
       y: platformY - 0.95,
       z: pz,
-      sx: Math.abs(6.5 * Math.cos(heading)) + Math.abs(88 * Math.sin(heading)),
+      sx: Math.abs(PLATFORM_WIDTH * Math.cos(heading)) + Math.abs(88 * Math.sin(heading)),
       sy: 1.9,
-      sz: Math.abs(88 * Math.cos(heading)) + Math.abs(6.5 * Math.sin(heading)),
+      sz: Math.abs(88 * Math.cos(heading)) + Math.abs(PLATFORM_WIDTH * Math.sin(heading)),
       kind: 'platform',
     });
 

@@ -191,6 +191,46 @@ const scenes = [
     settle: 25,
   },
   {
+    name: '27b-runway',
+    setup: () => {
+      const g = window.__bnw;
+      // Standing on the centreline looking down the runway: the view that
+      // shows whether scatter is respecting the levelled zone.
+      const a = g.destinations.find((d) => d.id === 'airport');
+      const from = { x: a.x - 900, z: a.z };
+      g.player.teleport({ x: from.x, y: g.field.height(from.x, from.z) + 1.7, z: from.z });
+      g.player.yaw = -Math.PI / 2;
+      g.player.pitch = -0.02;
+      g.cameraRig.setMode('first');
+    },
+    settle: 25,
+  },
+  {
+    name: '27c-platform',
+    setup: () => {
+      const g = window.__bnw;
+      // Put the train at a platform and stand back far enough to see whether
+      // the deck and the carriage sides actually clear each other.
+      const station = g.train.stations[0];
+      g.train.distance = station.distanceAlong;
+      g.train.speed = 0;
+      g.train.dwellTimer = 14;
+      g.train.updateCarPoses();
+      for (const car of g.train.cars) {
+        car.root.updateMatrixWorld(true);
+        car.frame.resetHistory();
+        car.setInteriorVisible(true);
+      }
+      const lead = g.train.cars[2].root.position;
+      const from = { x: lead.x + 26, z: lead.z + 20 };
+      g.player.teleport({ x: from.x, y: g.field.height(from.x, from.z) + 5.5, z: from.z });
+      g.player.yaw = Math.atan2(from.x - lead.x, from.z - lead.z);
+      g.player.pitch = -0.12;
+      g.cameraRig.setMode('first');
+    },
+    settle: 30,
+  },
+  {
     name: '28-city',
     setup: () => {
       const g = window.__bnw;

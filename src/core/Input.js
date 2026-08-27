@@ -21,6 +21,7 @@ export const ACTIONS = {
   camera: ['KeyF'],
   map: ['KeyM'],
   teleportTrain: ['KeyT'],
+  summonCar: ['KeyB'],
   pause: ['Escape'],
   debug: ['Backquote'],
   gear: ['KeyG'],

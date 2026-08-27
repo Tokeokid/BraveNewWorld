@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { TerrainField } from '../src/world/TerrainField.js';
 import { registerRoutes } from '../src/world/Routes.js';
 import { PLACES, WORLD } from '../src/core/Config.js';
+import { PLATFORM_OFFSET, PLATFORM_WIDTH } from '../src/world/Structures.js';
+import { CAR_WIDTH } from '../src/vehicles/TrainCar.js';
 
 /**
  * World generation is a pure function of the seed, so it can be verified
@@ -307,4 +309,44 @@ test('every route leg was solved by the planner', () => {
   const fresh = new TerrainField(WORLD.SEED);
   const result = registerRoutes(fresh);
   assert.equal(result.planningFailures, 0, 'the route planner fell back to straight lines');
+});
+
+test('the runway is clear of levelled-zone scatter', () => {
+  // Scatter rejects any point whose levelled-zone influence exceeds 0.12.
+  // The runway is a hard flat zone 2900 x 660 m; sampling along its length and
+  // across its width, every point must be firmly inside it. This is the check
+  // that was missing entirely — vegetation was placed using only the road/rail
+  // path test, so shrubs grew down the middle of the runway.
+  const field = buildField();
+  const a = PLACES.airport;
+  let worst = 1;
+  for (let i = -14; i <= 14; i++) {
+    for (let j = -2; j <= 2; j++) {
+      const x = a.x + i * 100;
+      const z = a.z + j * 130;
+      worst = Math.min(worst, field.zoneInfluence(x, z));
+    }
+  }
+  assert.ok(worst > 0.12, `every runway sample must exclude scatter, weakest influence was ${worst.toFixed(3)}`);
+});
+
+test('open country is still allowed to grow things', () => {
+  // The exclusion must not be so broad that it sterilises the countryside.
+  const field = buildField();
+  const p = PLACES.forest;
+  assert.ok(
+    field.zoneInfluence(p.x, p.z) <= 0.12,
+    'the forest must not be inside a levelled zone'
+  );
+});
+
+test('station platforms clear the carriage side', () => {
+  const edge = PLATFORM_OFFSET - PLATFORM_WIDTH / 2;
+  const carSide = CAR_WIDTH / 2;
+  assert.ok(
+    edge > carSide,
+    `platform edge at ${edge.toFixed(3)} m must clear the carriage side at ${carSide.toFixed(3)} m`
+  );
+  // And it must not be so far back that the platform is useless to step from.
+  assert.ok(edge - carSide < 0.5, 'the gap must stay stepping distance');
 });

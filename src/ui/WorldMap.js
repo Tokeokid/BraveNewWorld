@@ -13,6 +13,30 @@ import { formatDistance } from '../core/MathUtils.js';
  * every parked vehicle reports its own coordinates.
  */
 
+/**
+ * CSS rotation, in degrees, that points the map's heading arrow the way the
+ * player is actually facing.
+ *
+ * Worth deriving rather than eyeballing, because "nearly right" and "exactly
+ * backwards" look equally plausible on a static screenshot — this was 180° out
+ * and read as the map simply being unreliable.
+ *
+ * The map places +x to screen right and +z to screen down. The player's
+ * forward vector is `(-sin yaw, -cos yaw)`, so in screen axes it is
+ * `(right, down) = (-sin yaw, -cos yaw)`. The arrow glyph points up at rest,
+ * i.e. `(0, -1)`, and `rotate(θ)` turns it clockwise:
+ *
+ *   x' =  sin θ
+ *   y' = -cos θ
+ *
+ * Matching those against the forward vector gives `sin θ = -sin yaw` and
+ * `cos θ = cos yaw`, both satisfied only by `θ = -yaw`.
+ *
+ * @param {number} yaw player's world yaw in radians
+ * @returns {number} degrees for a CSS `rotate()`
+ */
+export const headingToCssDegrees = (yaw) => (-yaw * 180) / Math.PI;
+
 const el = (tag, className, parent) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -158,7 +182,7 @@ export class WorldMap {
       node.style.top = `${v}%`;
       if (m.heading !== undefined) {
         const arrow = node.querySelector('.map__heading');
-        if (arrow) arrow.style.transform = `rotate(${180 - (m.heading * 180) / Math.PI}deg)`;
+        if (arrow) arrow.style.transform = `rotate(${headingToCssDegrees(m.heading)}deg)`;
       }
       const label = node.querySelector('.marker__label');
       if (label && m.label && label.textContent !== m.label) label.textContent = m.label;

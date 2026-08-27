@@ -6,6 +6,8 @@ import {
   FogExp2,
   HemisphereLight,
   Mesh,
+  PMREMGenerator,
+  Scene,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
@@ -149,7 +151,51 @@ export class Environment {
     this._underwater = 0;
 
     this._tmp = new Vector3();
+    this._envTarget = null;
     this.update(0, new Vector3());
+  }
+
+  /**
+   * Prefilters the sky into an image-based lighting probe.
+   *
+   * Without this every metal in the game renders black. A physically-based
+   * metal has almost no diffuse response — its colour is the environment it
+   * reflects — so with `scene.environment` unset, the car's paint (metalness
+   * 0.72), the helicopter's shell (0.62) and every piece of gold trim (0.86)
+   * had nothing to reflect and came out as silhouettes.
+   *
+   * The probe is generated from the sky shader itself rather than a supplied
+   * texture, so it costs no assets and always matches the sky actually being
+   * drawn. It is rendered once: the sun is fixed, so there is nothing to keep
+   * it in step with. Call `refreshEnvironment` if the time of day ever moves.
+   *
+   * @param {import('three').WebGLRenderer} renderer
+   */
+  buildEnvironment(renderer) {
+    const pmrem = new PMREMGenerator(renderer);
+    const skyScene = new Scene();
+    // A second mesh sharing the same geometry and material: the real sky dome
+    // is 9 km across and parented to the live scene, and reparenting it here
+    // would take it out of the frame being rendered.
+    const dome = new Mesh(this.skyMesh.geometry, this.skyMaterial);
+    dome.scale.setScalar(100);
+    skyScene.add(dome);
+
+    const target = pmrem.fromScene(skyScene, 0, 0.1, 1000);
+    if (this._envTarget) this._envTarget.dispose();
+    this._envTarget = target;
+    this.scene.environment = target.texture;
+    // Below 1 the sky probe reads as reflection rather than as a second light
+    // source; at 1 it visibly flattens the sun's own shading.
+    this.scene.environmentIntensity = 0.55;
+
+    pmrem.dispose();
+    return target;
+  }
+
+  /** Re-renders the lighting probe, for when the sky has changed. */
+  refreshEnvironment(renderer) {
+    return this.buildEnvironment(renderer);
   }
 
   setShadowExtent(extent) {
