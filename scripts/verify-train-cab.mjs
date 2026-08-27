@@ -147,6 +147,42 @@ const after = await page.evaluate(() => {
 });
 check('the train keeps running once the driver leaves', Math.abs(after - before) > 5, `advanced ${(after - before).toFixed(1)} m`);
 
+// Leaving the cab by any route other than the interaction must also hand back.
+// `Player.teleport` and `recover` release vehicle control without knowing the
+// Train class exists, so a latched flag would strand the train in manual at a
+// frozen throttle — running the loop for ever, ignoring stations, with nobody
+// aboard. Take the controls again and walk out the other way.
+const stranded = await page.evaluate(() => {
+  const g = window.__bnw;
+  const loco = g.train.cars[0];
+  loco.boardPlayer(g.player, -6);
+  g.player.position.set(-0.89, g.player.position.y, -7.3);
+  loco.enter(g.player, 'driver');
+  g.train.takeManualControl();
+  const engaged = g.train.manual;
+
+  // Open the map and teleport away, exactly as pressing M then a marker does.
+  const dest = g.destinations.find((d) => d.id === 'desert');
+  g.teleportTo(dest);
+  for (let i = 0; i < 30; i++) g.train.update(1 / 60, g);
+
+  return { engaged, manual: g.train.manual, operator: loco.operator !== null };
+});
+check(
+  'teleporting away mid-drive hands the train back',
+  stranded.engaged === true && stranded.manual === false && !stranded.operator,
+  JSON.stringify(stranded)
+);
+
+// And it must be back on the timetable, not stuck at the driver's last notch.
+const resumed = await page.evaluate(() => {
+  const g = window.__bnw;
+  const before = g.train.distance;
+  for (let i = 0; i < 600; i++) g.train.update(1 / 60, g);
+  return { advanced: +(g.train.distance - before).toFixed(1), next: g.train.nextStation?.name ?? null };
+});
+check('and resumes serving stations', resumed.next !== null && resumed.advanced !== 0, JSON.stringify(resumed));
+
 check('no console errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 
 await browser.close();

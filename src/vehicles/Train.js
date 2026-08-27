@@ -154,10 +154,15 @@ export class Train {
     bus.emit('toast', { message: 'You have the controls — W to open up, S to brake', tone: 'good' });
   }
 
-  /** Back to the timetable, from whatever speed the driver left it at. */
-  releaseManualControl() {
+  /**
+   * Back to the timetable, from whatever speed the driver left it at.
+   *
+   * @param {boolean} announce false when the driver did not choose to leave
+   */
+  releaseManualControl(announce = true) {
+    if (!this.manual) return;
     this.manual = false;
-    bus.emit('toast', { message: 'Controls handed back', tone: '' });
+    if (announce) bus.emit('toast', { message: 'Controls handed back', tone: '' });
   }
 
   /** Driver input, routed here by the locomotive while it has an operator. */
@@ -171,6 +176,16 @@ export class Train {
 
   update(dt, game) {
     const ahead = this.distanceToNextStation();
+
+    // Manual control lasts exactly as long as someone is in the seat.
+    //
+    // Deriving it from the locomotive's operator rather than trusting the flag
+    // to be cleared closes a hole with real consequences: `Player.teleport`
+    // and `recover` both release vehicle control without knowing this class
+    // exists, so opening the map and teleporting away mid-drive used to leave
+    // the train latched in manual at a frozen throttle — running the loop for
+    // ever, ignoring every station, with nobody aboard.
+    if (this.manual && this.cars[0].operator === null) this.releaseManualControl(false);
 
     if (this.manual) {
       // The driver's notch sets the target; the same acceleration and braking
