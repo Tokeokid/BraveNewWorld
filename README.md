@@ -25,11 +25,29 @@ npm run preview  # serve the production build
 npm test         # headless world + interior test suite (38 tests)
 ```
 
+### One self-contained file
+
+```bash
+npx vite build --config vite.config.single.js
+node scripts/bundle-single.mjs   # → dist-single/brave-new-world.html
+node scripts/verify-single.mjs   # drives it inside a sandboxed iframe
+```
+
+This collapses the whole game — three.js included — into a single ~700 kB HTML
+document with no external requests, for hosts that will only serve one file. It
+opens from `file://` and survives a content-security policy that forbids other
+origins. The normal build is still the right one for a real deployment: it keeps
+three.js in its own chunk so the browser can cache it separately.
+
 Requires **Node 18+** and a desktop browser with **WebGL2** (Chrome, Edge,
 Firefox or Safari 15+). No API keys, no servers, no account, no network access
 at runtime.
 
 Click the canvas to capture the mouse and begin.
+
+If the browser refuses pointer lock — which is what happens when the page is
+embedded in a frame that lacks the permission — free look falls back to holding
+the left mouse button and dragging, and the controls panel says so.
 
 ---
 
