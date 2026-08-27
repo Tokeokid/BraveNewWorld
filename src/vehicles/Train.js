@@ -80,6 +80,19 @@ export class Train {
     this._tmp = new Vector3();
     this._interiorNear = false;
 
+    /**
+     * Whether a player is driving.
+     *
+     * The train runs itself by default and must keep running whether or not
+     * anyone is aboard, so manual control is a mode layered on top rather than
+     * a replacement: taking the controls only changes where `targetSpeed`
+     * comes from. Nothing about the consist, the schedule or the frame handoff
+     * behaves differently, and releasing the controls hands straight back to
+     * the timetable from whatever speed the driver left it at.
+     */
+    this.manual = false;
+    this.driverThrottle = 0;
+
     this._resolveStationDistances();
     // Start the train somewhere interesting rather than at the seam.
     this.distance = this.stations.length ? (this.stations[0].distanceAlong + 900) % this.path.length : 0;
@@ -132,10 +145,40 @@ export class Train {
     return best;
   }
 
+  /** A player has taken the cab. */
+  takeManualControl() {
+    this.manual = true;
+    this.dwellTimer = 0;
+    this.stoppedAt = null;
+    this.driverThrottle = this.speed / CRUISE_SPEED;
+    bus.emit('toast', { message: 'You have the controls — W to open up, S to brake', tone: 'good' });
+  }
+
+  /** Back to the timetable, from whatever speed the driver left it at. */
+  releaseManualControl() {
+    this.manual = false;
+    bus.emit('toast', { message: 'Controls handed back', tone: '' });
+  }
+
+  /** Driver input, routed here by the locomotive while it has an operator. */
+  handleInput(input, dt) {
+    if (!this.manual) return;
+    const notch = (input.isDown('forward') ? 1 : 0) - (input.isDown('back') ? 1 : 0);
+    // A regulator takes a few seconds to wind from shut to full, which is what
+    // stops the throttle being a on/off switch at high frame rates.
+    if (notch !== 0) this.driverThrottle = clamp(this.driverThrottle + notch * 0.45 * dt, 0, 1);
+  }
+
   update(dt, game) {
     const ahead = this.distanceToNextStation();
 
-    if (this.dwellTimer > 0) {
+    if (this.manual) {
+      // The driver's notch sets the target; the same acceleration and braking
+      // rates apply, so a manually driven train handles like the automatic one
+      // and cannot be made to stop dead or leap forward.
+      this.targetSpeed = this.driverThrottle * CRUISE_SPEED;
+      this.stoppedAt = null;
+    } else if (this.dwellTimer > 0) {
       // Standing at a platform.
       this.dwellTimer -= dt;
       this.targetSpeed = 0;
@@ -306,8 +349,14 @@ export class Train {
       {
         key: 'status',
         label: 'Status',
-        value: this.dwellTimer > 0 ? 'At platform' : this.speed < 1 ? 'Stopped' : 'En route',
-        tone: this.dwellTimer > 0 ? 'good' : '',
+        value: this.manual
+          ? `Manual · ${(this.driverThrottle * 100).toFixed(0)}%`
+          : this.dwellTimer > 0
+            ? 'At platform'
+            : this.speed < 1
+              ? 'Stopped'
+              : 'En route',
+        tone: this.manual ? 'warn' : this.dwellTimer > 0 ? 'good' : '',
       },
       { key: 'next', label: 'Next stop', value: this.nextStation ? this.nextStation.name : '—' },
       { key: 'dist', label: 'Distance', value: Number.isFinite(ahead) ? formatDistance(ahead) : '—' },
@@ -323,6 +372,13 @@ export class Train {
   }
 
   controlHints() {
+    if (this.manual) {
+      return [
+        ['W', 'Open the regulator'],
+        ['S', 'Close / brake'],
+        ['E', 'Leave the controls'],
+      ];
+    }
     return [
       ['W A S D', 'Walk through the train'],
       ['E', 'Step down (when stopped)'],

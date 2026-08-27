@@ -142,14 +142,10 @@ Legend: **Done** · **Partial** · **Not started**
 - **Lateral drift on curves.** Walking a carriage on a bend drifts you toward a
   wall, because the frame handoff preserves world heading. Arguably correct, but
   it means a long walk needs steering.
-- **The jet cabin is taller than the fuselage that contains it.** The cabin needs
-  2.0 m of standing headroom, so its ceiling sits at y=3.62 while the fuselage
-  crown is at y=3.0 — the interior shell pokes about 0.6 m through the skin. It
-  is invisible in play because the interior is culled whenever you are not
-  aboard or alongside, but it is why the anti-collision beacon ended up inside
-  the cabin. *Next step:* drop the cabin floor below the fuselage centreline
-  rather than 0.12 m above it, which is where a real large-cabin jet puts it —
-  this touches seats, doors, collision and gear, so it is not a small edit.
+- **Shadow acne on large flat surfaces.** The apron and roads show faint banded
+  striping near vehicles. The sun's shadow camera covers 280 m at a 2048 map,
+  so one texel is 27 cm. *Next step:* cascades, or a tighter extent when the
+  player is on foot.
 - **Drag look is a fallback, not an equal.** Where a browser or an embedding
   frame refuses pointer lock, free look needs the left button held. It works and
   it is tested, but it is meaningfully clumsier than mouse capture.

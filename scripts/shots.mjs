@@ -126,7 +126,12 @@ const scenes = [
       // Stand aft of the divan and look forward down the length of the cabin.
       // Facing the other way frames the galley bulkhead and the door — a blank
       // white end wall that says nothing about the interior.
-      g.player.position.set(0, 1.67, -1.5);
+      //
+      // Keep the height that boarding chose rather than hard-coding one: the
+      // cabin floor is a constant inside Jet.js, and a literal here silently
+      // put the camera above the ceiling the moment that constant moved.
+      g.player.position.x = 0;
+      g.player.position.z = -1.5;
       g.player.yaw = 0;
       g.player.pitch = -0.03;
     },

@@ -343,18 +343,38 @@ function buildMarina(field, builder) {
   const deckY = WORLD.SEA_LEVEL + 2.2;
 
   // Breakwater: an arc of rock armour around the seaward side.
+  //
+  // Two things here were wrong and had to be fixed together.
+  //
+  // The blocks used to be spaced 34.6 m apart, so 26 m of armour left 8.6 m of
+  // clear water between each pair — except that each block is rotated, and a
+  // rotated square's axis-aligned collision bound grows to 36.8 m at 45°. The
+  // collision sealed gaps the player could see straight through, which is
+  // exactly the "invisible wall" you swim into. Overlapping the armour makes
+  // the barrier as solid as it collides.
+  //
+  // And the arc ran from -63° to 207°, leaving its only opening on the *shore*
+  // side behind the quay. There was no seaward entrance at all: nothing could
+  // swim in and the yacht could never have put to sea.
   const arcFrom = -0.35 * Math.PI;
   const arcTo = 1.15 * Math.PI;
   const radius = 250;
-  const steps = 34;
+  const blockSize = 26;
+  // Spacing below the block size so neighbours overlap rather than leaving
+  // slots. 20 m pitch gives 6 m of overlap the whole way round.
+  const steps = Math.ceil(((arcTo - arcFrom) * radius) / 20);
+  /** Harbour mouth, facing open water, and half its angular width. */
+  const entranceAngle = Math.PI / 2;
+  const entranceHalfWidth = 46 / radius;
   for (let i = 0; i <= steps; i++) {
     const a = arcFrom + ((arcTo - arcFrom) * i) / steps;
+    if (Math.abs(a - entranceAngle) < entranceHalfWidth) continue;
     const x = p.x + Math.cos(a) * radius;
     const z = p.z + Math.sin(a) * radius;
     const seabed = field.height(x, z);
     const height = deckY + 1.6 - seabed;
     if (height <= 0.5) continue;
-    builder.box('stone', x, seabed + height / 2, z, 26, height, 26, { rotY: a });
+    builder.box('stone', x, seabed + height / 2, z, blockSize, height, blockSize, { rotY: a });
   }
 
   // Quay along the landward edge, reaching back to the shoreline.

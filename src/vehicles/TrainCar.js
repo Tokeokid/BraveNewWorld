@@ -577,6 +577,41 @@ export class TrainCar extends Vehicle {
       });
     }
 
+    if (this.layout === 'locomotive') {
+      // The cab was modelled, and the driver's seat was defined, but nothing
+      // ever offered it — so the controls could be looked at and never used.
+      this.addInteraction({
+        id: 'drive',
+        label: 'Take the controls',
+        local: { x: -0.89, y: FLOOR_Y, z: -HALF_L + 3.4 },
+        radius: 3.0,
+        priority: 6,
+        fromInside: true,
+        available: (vehicle) => vehicle.operator === null,
+        action: (vehicle, player) => {
+          vehicle.enter(player, 'driver');
+          if (vehicle.train) vehicle.train.takeManualControl();
+        },
+      });
+
+      this.addInteraction({
+        id: 'release-controls',
+        label: 'Leave the controls',
+        local: { x: -0.89, y: FLOOR_Y, z: -HALF_L + 3.4 },
+        radius: 3.0,
+        priority: 7,
+        fromInside: true,
+        available: (vehicle, player) => vehicle.operator === player,
+        action: (vehicle, player) => {
+          // `standUp` releases control and puts the driver back on the cab
+          // floor in the carriage's own space, so they can walk away down the
+          // train rather than being dumped beside a moving line.
+          vehicle.standUp(player);
+          if (vehicle.train) vehicle.train.releaseManualControl();
+        },
+      });
+    }
+
     this.addInteraction({
       id: 'alight',
       label: 'Step down from the train',
@@ -639,6 +674,18 @@ export class TrainCar extends Vehicle {
   /** Cars are positioned by `Train`; they have no independent motion. */
   update() {
     this.speed = this.train ? this.train.speed : 0;
+  }
+
+  /**
+   * Driving controls belong to the consist, not the carriage.
+   *
+   * The vehicle framework routes input to whichever vehicle has an operator,
+   * and that is the locomotive — but a train's throttle moves seven cars, so
+   * the input is forwarded to `Train`, which owns the single scalar that
+   * drives them all.
+   */
+  handleInput(input, dt) {
+    if (this.train) this.train.handleInput(input, dt);
   }
 
   reset() {

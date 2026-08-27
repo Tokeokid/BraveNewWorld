@@ -63,6 +63,7 @@ the left mouse button and dragging, and the controls panel says so.
 | `F` | Toggle first/third person | Cycle cockpit → exterior views |
 | `M` | World map | World map |
 | `T` | Teleport to the train | — |
+| `B` | Bring the car to you | — |
 | `R` | Recover position | Recover the vehicle |
 | `P` | — | Autopilot (aircraft) |
 | `G` | — | Landing gear |
@@ -94,6 +95,11 @@ nothing has to be memorised.
 Four stations serve the line: Azure Bay, Meridian Halt, Ochre Halt and Cape
 Halt. The train stops at each, waits, and moves on — whether or not anyone is
 watching.
+
+You can also drive it. Walk to the front of the locomotive and take the
+controls: `W` opens the regulator, `S` closes it and brakes. Handing the
+controls back returns the train to its timetable from whatever speed you left
+it at — it never stops running, with or without a driver.
 
 ### The fleet
 

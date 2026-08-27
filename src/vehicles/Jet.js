@@ -52,7 +52,29 @@ const SPEC = {
   rotateSpeed: 62,
 };
 
-const FLOOR_Y = 1.62;
+/**
+ * Cabin geometry, and why these numbers are what they are.
+ *
+ * The cabin used to sit *on top of* the fuselage rather than inside it. Its
+ * floor was at y=1.62 with the ceiling 2.0 m above at y=3.62, while the
+ * fuselage crown was y=3.0 — so the cream interior shell punched straight
+ * through the metal skin and was plainly visible from outside, interpenetrating
+ * it along the whole length of the aircraft. The cabin windows suffered the
+ * matching fault: they sat at y=2.05, only 0.43 m above the floor (knee height)
+ * and 0.36 m *inside* the skin, so they neither let light in nor read as
+ * windows from outside.
+ *
+ * The constraint is geometric and not negotiable: a cabin 2.44 m wide and
+ * 2.05 m tall has a corner-to-centre distance of
+ * `hypot(1.34, 1.025) = 1.69 m`, so the tube around it cannot have a radius of
+ * 1.5. Centring the cabin on the fuselage axis and widening the tube to 1.85
+ * leaves 0.16 m of margin at the corners, which is what everything below is
+ * derived from. Dropping the floor also puts the windows 1.45 m above it,
+ * which is simply where a window belongs.
+ */
+const FUSELAGE_AXIS_Y = 1.62;
+const FUSELAGE_RADIUS = 1.85;
+const FLOOR_Y = 0.6;
 const CABIN_HALF_W = 1.22;
 
 export class Jet extends Vehicle {
@@ -125,11 +147,11 @@ export class Jet extends Vehicle {
       // Taper at both ends: pointed nose, upswept tail.
       const nose = clamp((t - 0.0) / 0.16, 0, 1);
       const tail = clamp((1.0 - t) / 0.22, 0, 1);
-      const radius = 1.5 * Math.min(Math.pow(nose, 0.55), Math.pow(tail, 0.7));
+      const radius = FUSELAGE_RADIUS * Math.min(Math.pow(nose, 0.55), Math.pow(tail, 0.7));
       if (radius < 0.05) continue;
       const seg = new CylinderGeometry(radius, radius, SPEC.length / segments + 0.1, 12);
       seg.rotateX(Math.PI / 2);
-      seg.translate(0, 1.5 + (1 - tail) * 0.9, z);
+      seg.translate(0, FUSELAGE_AXIS_Y + (1 - tail) * 0.9, z);
       body.push(seg);
     }
 
@@ -144,11 +166,11 @@ export class Jet extends Vehicle {
       // Engine nacelle on the rear fuselage.
       const nacelle = new CylinderGeometry(0.82, 0.72, 3.9, 12);
       nacelle.rotateX(Math.PI / 2);
-      nacelle.translate(side * 1.95, 2.35, 7.4);
+      nacelle.translate(side * 2.2, 2.35, 7.4);
       body.push(nacelle);
       const intake = new CylinderGeometry(0.84, 0.84, 0.28, 12);
       intake.rotateX(Math.PI / 2);
-      intake.translate(side * 1.95, 2.35, 5.5);
+      intake.translate(side * 2.2, 2.35, 5.5);
       darkParts.push(intake);
     }
 
@@ -157,17 +179,17 @@ export class Jet extends Vehicle {
     body.push(this._box(9.6, 0.24, 2.2, 0, 6.3, 12.2));
 
     // Cockpit glazing and cabin windows.
-    glassParts.push(this._box(2.1, 0.62, 0.16, 0, 2.15, -12.1));
+    glassParts.push(this._box(1.8, 0.62, 0.16, 0, 2.05, -12.1));
     for (const side of [-1, 1]) {
-      glassParts.push(this._box(0.14, 0.6, 1.9, side * 1.15, 2.12, -11.2));
+      glassParts.push(this._box(0.14, 0.6, 1.9, side * 1.25, 2.05, -11.2));
       for (let i = 0; i < 7; i++) {
-        glassParts.push(this._box(0.12, 0.44, 0.52, side * 1.44, 2.05, -7.4 + i * 1.9));
+        glassParts.push(this._box(0.12, 0.44, 0.52, side * 1.79, 2.05, -7.4 + i * 1.9));
       }
     }
 
     // Cheatline.
     for (const side of [-1, 1]) {
-      trimParts.push(this._box(0.1, 0.12, SPEC.length - 8, side * 1.46, 1.55, 0.5));
+      trimParts.push(this._box(0.1, 0.12, SPEC.length - 8, side * 1.84, 1.55, 0.5));
     }
 
     this._addMerged(body, skin, true);
@@ -232,7 +254,7 @@ export class Jet extends Vehicle {
     // in front of anyone walking the cabin. The underside carries a real
     // beacon too, and down there it is clear of the interior entirely.
     const beacon = new Mesh(new SphereGeometry(0.14, 8, 6), this.beaconMaterial);
-    beacon.position.set(0, 0.12, 2.0);
+    beacon.position.set(0, FUSELAGE_AXIS_Y - FUSELAGE_RADIUS + 0.06, 2.0);
     this.root.add(beacon);
   }
 
