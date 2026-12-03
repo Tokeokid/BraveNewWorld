@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ledger Duo AI Patch Payload",
+  "description": "Structured patch format accepted by the Ledger Duo Agents page. Account numbers, card numbers, SSNs/EINs, routing numbers, CVVs, and credentials are strictly rejected.",
+  "type": "object",
+  "required": ["operations"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "sourceAgent": { "type": "string", "description": "Name of the AI proposing the changes" },
+    "summary": { "type": "string", "description": "One-sentence summary of the proposed batch" },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["op"],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "add_bill",
+              "update_bill",
+              "delete_bill",
+              "mark_paid",
+              "add_income",
+              "update_income",
+              "delete_income",
+              "add_goal",
+              "update_goal",
+              "delete_goal",
+              "update_settings"
+            ]
+          },
+          "id": { "type": "string" },
+          "matchName": { "type": "string" },
+          "paid": { "type": "boolean" },
+          "paidAmount": { "type": "number", "minimum": 0 },
+          "note": { "type": "string" },
+          "data": { "type": "object" }
+        }
+      }
+    }
+  }
+}
