@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "sourceAgent": "External AI Assistant",
+  "summary": "Adjust monthly electricity estimate and mark water bill paid",
+  "operations": [
+    {
+      "op": "update_bill",
+      "matchName": "Georgia Power (Douglasville)",
+      "data": {
+        "amountDue": 205.5,
+        "notes": "Updated from current monthly statement"
+      }
+    },
+    {
+      "op": "mark_paid",
+      "matchName": "WSA Water & Sewer",
+      "paid": true,
+      "note": "Confirmed paid via statement"
+    }
+  ]
+}
